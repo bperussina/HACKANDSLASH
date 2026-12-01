@@ -1,4 +1,3 @@
-import { Game } from './core/Game.ts';
+import { boot } from './boot.ts';
 
-const game = new Game();
-void game.init();
+boot();
