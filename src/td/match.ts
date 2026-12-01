@@ -263,6 +263,12 @@ export function upgradeCost(level: number): number {
   return TD.UPGRADE_BASE * Math.max(1, level);
 }
 
+/** Level 1 stays the size you placed. Each upgrade doubles that size. */
+export function upgradeScale(level: number): number {
+  const steps = Math.max(0, Math.floor(level) - 1);
+  return TD.UPGRADE_SIZE ** Math.min(2, steps);
+}
+
 function cellTaken(state: MatchState, tileX: number, tileZ: number): boolean {
   if (state.towers.some((tower) => tower.tileX === tileX && tower.tileZ === tileZ)) return true;
   return state.marchers.some((marcher) => marcher.tileX === tileX && marcher.tileZ === tileZ);

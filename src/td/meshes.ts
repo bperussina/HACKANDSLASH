@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { TD } from '../core/Constants.ts';
 import { PAINT, type Look, type Mutation } from './catalog.ts';
 import { buildSnake, type MapDef, type ZombieKind } from './maps.ts';
-import type { Zombie } from './match.ts';
+import { upgradeScale, type Zombie } from './match.ts';
 
 const GEO = {
   box: new THREE.BoxGeometry(1, 1, 1),
@@ -282,8 +282,9 @@ export function buildFigure(look: Look, mutation: Mutation, level = 1): THREE.Gr
     group.add(mesh);
   }
 
-  const bulk = (0.82 + look.bulk * 0.16) * (level >= 3 ? 1.08 : 1);
-  group.scale.set(bulk, look.tall * (level >= 3 ? 1.06 : 1), bulk);
+  const grown = upgradeScale(level);
+  const bulk = (0.82 + look.bulk * 0.16) * grown;
+  group.scale.set(bulk, look.tall * grown, bulk);
   return group;
 }
 
@@ -833,7 +834,7 @@ export function buildAircraft(kind: 'helicopter' | 'plane', level: number, mutat
     ring.position.y = 0.35;
     group.add(ring);
   }
-  group.scale.setScalar(kind === 'plane' ? 1.15 : 1);
+  group.scale.setScalar((kind === 'plane' ? 1.15 : 1) * upgradeScale(level));
   return group;
 }
 

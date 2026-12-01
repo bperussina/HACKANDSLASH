@@ -12,6 +12,7 @@ import {
   strikeHero,
   swingSword,
   TILE_PATH,
+  upgradeScale,
   upgradeUnit,
 } from '../src/td/match.ts';
 import { kickBall, stepBall } from '../src/td/ball.ts';
@@ -397,6 +398,9 @@ describe('beach armory', () => {
     expect(state.towers[0]?.level).toBe(2);
     expect(state.towers[0]?.damage).toBeGreaterThan(before);
     expect(upgradeUnit(state, state.towers[0]!.uid)).toBeNull();
+    expect(upgradeScale(1)).toBe(1);
+    expect(upgradeScale(state.towers[0]!.level)).toBe(TD.UPGRADE_SIZE * TD.UPGRADE_SIZE);
+    expect(upgradeScale(2)).toBe(TD.UPGRADE_SIZE);
     expect(upgradeUnit(state, state.towers[0]!.uid)).toBe('max');
   });
 

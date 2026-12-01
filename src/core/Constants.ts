@@ -186,6 +186,7 @@ export const TD = {
   PLANE_CHANCE: 0.008,
   CASH_ROLL: 80,
   UPGRADE_BASE: 90,
+  UPGRADE_SIZE: 2,
   MARCH_HP: 96,
   MARCH_SPEED: 2.15,
 } as const;
