@@ -121,14 +121,17 @@ The roster has at least 2,000 fighters. Each one has its own name and its own lo
 - **FR-004**: Mutations MUST be Normal, Gold, and Galaxy. Gold MUST be rare. Galaxy MUST be rarer than Gold. Gold MUST be guaranteed by the 40th dry roll, and Galaxy by the 160th roll without one.
 - **FR-005**: Gold and Galaxy fighters MUST be stronger than the normal version of that same fighter and MUST look marked on the field.
 - **FR-006**: The player MUST be able to enter the truck, choose 1 to 4 players, see that many people hop in, choose a destination, and start the match.
-- **FR-007**: Destinations MUST be Farm Road, City Street, Hospital Night, and Endless Highway. City MUST be harder than Farm. Hospital MUST be harder than City.
-- **FR-008**: Clearing Farm Road MUST pay $200. City Street MUST pay $500. Hospital Night MUST pay $1,000. A lost or abandoned story map MUST pay $0.
-- **FR-009**: Endless Highway MUST continue producing harder waves until the truck is lost, and MUST pay $40 for each wave fully finished.
+- **FR-007**: Destinations MUST be Easy, Medium, Hard, Nightmare, and Endless. Each story mode MUST be harder than the one before it. Each story mode MUST end with a boss.
+- **FR-008**: Clearing Easy MUST pay $200. Medium MUST pay $350. Hard MUST pay $500. Nightmare MUST pay $1,000. An abandoned story map MUST pay $0.
+- **FR-009**: Endless MUST continue producing harder waves, with a boss every fifth wave, until the player leaves, and MUST pay $40 for each wave fully finished.
 - **FR-010**: Zombies MUST spawn at a gate and travel along the road to the truck. Fighters MUST be placeable only on open grass, only if owned, only once each, and only if match money covers their cost.
 - **FR-011**: Extra players MUST increase zombie toughness and starting match money.
 - **FR-012**: Saved money, owned fighters, pity progress, and the best endless wave MUST persist on this computer between sessions.
-- **FR-013**: A new profile MUST start with $500 and six starter fighters so the first match does not require a roll.
+- **FR-013**: A new profile MUST start with $500 and one starter fighter so the first match does not require a roll.
 - **FR-014**: The title MUST still offer The Demolisher. Zombie Truck Defense MUST NOT change that fight.
+- **FR-015**: During a match the player MUST have a sword that removes zombie health. Placed fighters MUST NOT die. The player MUST NOT die. A zombie that reaches the truck leaves the road and the run continues.
+- **FR-016**: Every zombie MUST show a health bar above it. While a boss is alive, a large health bar MUST show at the top of the screen.
+- **FR-017**: The player MUST be able to play emotes in the yard and in a match.
 
 ### Key Entities
 
@@ -146,15 +149,15 @@ The roster has at least 2,000 fighters. Each one has its own name and its own lo
 - **SC-002**: The roster shows at least 2,000 fighters, and no two share both a name and the same body-head-weapon-hat look.
 - **SC-003**: Across a long series of rolls, Gold stays near 1 in 40 and Galaxy near 1 in 200, and neither dry streak can pass its guarantee.
 - **SC-004**: Clearing the easy road always awards $200, each harder cleared road awards more, and five finished endless waves award $200.
-- **SC-005**: Zombies that are not stopped reach the truck, and a truck at zero strength ends the run.
+- **SC-005**: Zombies that are not stopped reach the truck and leave. The player and the placed fighters are still there, and the run continues.
 - **SC-006**: After a finished run, the bank and the new fighters are still there when the player comes back to the yard.
 
 ## Assumptions
 
 - "Players" are the crew that hop into the truck on one computer, not online accounts. One person places the fighters.
-- The three modes are three places: Farm Road (easy, $200), City Street (hard, $500), and Hospital Night (nightmare, $1,000). Endless Highway is the extra mode.
+- The modes are Easy ($200), Medium ($350), Hard ($500), Nightmare ($1,000), and Endless.
 - Match money and saved money are different. Only the saved bank is used for rolls and is kept after the run.
-- The first session starts with $500 and six fighters so the truck can leave before the first roll.
+- The first session starts with $500 and one fighter so the truck can leave before the first roll. You and your fighters cannot die.
 - A roll costs $100. Gold is a 2.5% chance (about 1 in 40). Galaxy is a 0.5% chance (about 1 in 200).
 - Gold fights at 1.85× power. Galaxy fights at 3× power.
 - Endless pays $40 per finished wave, so wave 5 pays the same $200 as the easy road and longer runs pay more.

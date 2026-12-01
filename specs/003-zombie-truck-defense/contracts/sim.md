@@ -24,7 +24,7 @@ Headless. No renderer.
 
 ## `runPayout(mode, wavesCleared, won, bailed)`
 
-- Farm win: 200
+- Easy win: 200. Medium win: 350. Hard win: 500. Nightmare win: 1,000.
 - City win: 500
 - Hospital win: 1000
 - Story loss or bail: 0
@@ -36,8 +36,8 @@ Headless. No renderer.
 - A copy cannot be placed twice
 - Placement spends match money
 - Zombies spawn at distance 0 and follow the waypoint length
-- Reaching the end subtracts that zombie's leak from lives
-- Lives at 0 sets phase `defeat`
+- Reaching the end removes that zombie and counts a leak. It does not damage fighters or the player, and it does not set defeat.
+- A sword swing hurts living zombies within reach and starts a cooldown. Fighters have no health.
 - A story map with no further wave sets phase `victory`
 - Endless always has a next wave
 - More players raise spawned health and starting match money

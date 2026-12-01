@@ -11,7 +11,7 @@ export function boot(): void {
     <div class="boot-card">
       <p class="boot-kicker">Hold the road</p>
       <h1>Zombie Truck Defense</h1>
-      <p>Roll fighters. Fill the truck. Stop the zombies before they reach it.</p>
+      <p>Roll fighters. Fill the truck. Slash the zombies. You can't die.</p>
       <div class="boot-actions">
         <button type="button" data-play="td">Play</button>
         <button type="button" class="ghost" data-play="demolisher">The Demolisher</button>

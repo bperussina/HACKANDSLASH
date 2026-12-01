@@ -388,7 +388,15 @@ function pushBox(pos: number[], nor: number[], w: number, h: number, d: number, 
 function zombieGeo(kind: ZombieKind): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
-  if (kind === 'brute') {
+  if (kind === 'boss') {
+    pushBox(pos, nor, 1.7, 1.7, 1.05, 0, 1.25, 0);
+    pushBox(pos, nor, 0.72, 0.58, 0.62, 0, 2.4, 0);
+    pushBox(pos, nor, 0.42, 1.05, 0.42, -1.15, 1.45, 0);
+    pushBox(pos, nor, 0.42, 1.05, 0.42, 1.15, 1.45, 0);
+    pushBox(pos, nor, 0.18, 0.62, 0.18, -0.28, 2.95, 0);
+    pushBox(pos, nor, 0.18, 0.62, 0.18, 0.28, 2.95, 0);
+    pushBox(pos, nor, 0.7, 0.16, 0.22, 0, 2.62, 0);
+  } else if (kind === 'brute') {
     pushBox(pos, nor, 1.15, 1.15, 0.7, 0, 0.95, 0);
     pushBox(pos, nor, 0.46, 0.4, 0.42, 0, 1.7, 0);
     pushBox(pos, nor, 0.28, 0.7, 0.28, -0.75, 1.05, 0);
@@ -414,6 +422,7 @@ export interface Battlefield {
   group: THREE.Group;
   zombies: Record<ZombieKind, THREE.InstancedMesh>;
   bars: THREE.InstancedMesh;
+  backs: THREE.InstancedMesh;
   highlight: THREE.Mesh;
   highlightMat: THREE.MeshBasicMaterial;
 }
@@ -486,8 +495,14 @@ export function buildBattlefield(map: MapDef): Battlefield {
     walker: make('walker', 0x67b84a),
     runner: make('runner', 0xd86a32),
     brute: make('brute', 0x2f6a3c),
+    boss: make('boss', 0x6b1d3a),
   };
   const barGeo = ownGeo(new THREE.BoxGeometry(1, 1, 1));
+  const backs = new THREE.InstancedMesh(barGeo, new THREE.MeshBasicMaterial({ color: 0x140c0a }), TD.ZOMBIE_POOL);
+  backs.count = 0;
+  backs.frustumCulled = false;
+  backs.userData.ownMat = true;
+  group.add(backs);
   const bars = new THREE.InstancedMesh(barGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), TD.ZOMBIE_POOL);
   bars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(TD.ZOMBIE_POOL * 3), 3);
   bars.count = 0;
@@ -506,7 +521,7 @@ export function buildBattlefield(map: MapDef): Battlefield {
   highlight.visible = false;
   highlight.userData.ownMat = true;
   group.add(highlight);
-  return { group, zombies, bars, highlight, highlightMat };
+  return { group, zombies, bars, backs, highlight, highlightMat };
 }
 
 const sharedGeos = new Set<THREE.BufferGeometry>(Object.values(GEO));
@@ -523,29 +538,45 @@ export function syncZombies(
   zombies: readonly Zombie[],
   time: number,
 ): void {
-  const counts: Record<ZombieKind, number> = { walker: 0, runner: 0, brute: 0 };
+  const counts: Record<ZombieKind, number> = { walker: 0, runner: 0, brute: 0, boss: 0 };
   let bars = 0;
   for (let i = 0; i < zombies.length; i += 1) {
     const zombie = zombies[i]!;
     if (!zombie.alive) continue;
     const mesh = view.zombies[zombie.kind];
     const index = counts[zombie.kind];
+    const body = zombie.kind === 'boss' ? 1.35 : 1;
     dummy.position.set(zombie.x, Math.sin(time * 7 + i) * 0.05, zombie.z);
     dummy.rotation.set(0, zombie.facing, 0);
-    dummy.scale.set(1, 1, 1);
+    dummy.scale.set(body, body, body);
     dummy.updateMatrix();
     mesh.setMatrixAt(index, dummy.matrix);
-    tint.set(zombie.kind === 'runner' ? 0xffc2a4 : zombie.kind === 'brute' ? 0xb7e2a8 : 0xe7ffc8);
+    tint.set(
+      zombie.kind === 'boss'
+        ? 0xff8a8a
+        : zombie.kind === 'runner'
+          ? 0xffc2a4
+          : zombie.kind === 'brute'
+            ? 0xb7e2a8
+            : 0xe7ffc8,
+    );
     mesh.setColorAt(index, tint);
     counts[zombie.kind] = index + 1;
 
-    const height = zombie.kind === 'brute' ? 2.15 : zombie.kind === 'runner' ? 1.55 : 1.8;
+    const height = zombie.kind === 'boss' ? 3.55 : zombie.kind === 'brute' ? 2.35 : zombie.kind === 'runner' ? 1.75 : 2.05;
+    const wide = zombie.kind === 'boss' ? 1.85 : zombie.kind === 'brute' ? 1.05 : 0.92;
+    const ratio = Math.max(0, zombie.hp / Math.max(1, zombie.maxHp));
+    const fill = Math.max(0.08, wide * ratio);
     dummy.position.set(zombie.x, height, zombie.z);
     dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(Math.max(0.15, 0.78 * (zombie.hp / Math.max(1, zombie.maxHp))), 0.1, 0.1);
+    dummy.scale.set(wide, 0.14, 0.12);
+    dummy.updateMatrix();
+    view.backs.setMatrixAt(bars, dummy.matrix);
+    dummy.position.set(zombie.x - (wide - fill) / 2, height + 0.08, zombie.z);
+    dummy.scale.set(fill, 0.18, 0.14);
     dummy.updateMatrix();
     view.bars.setMatrixAt(bars, dummy.matrix);
-    tint.set(zombie.hp / zombie.maxHp > 0.4 ? 0xb6ff57 : 0xff5d4a);
+    tint.set(ratio > 0.4 ? 0xb6ff57 : 0xff5d4a);
     view.bars.setColorAt(bars, tint);
     bars += 1;
   }
@@ -556,7 +587,9 @@ export function syncZombies(
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   });
   view.bars.count = bars;
+  view.backs.count = bars;
   view.bars.instanceMatrix.needsUpdate = true;
+  view.backs.instanceMatrix.needsUpdate = true;
   if (view.bars.instanceColor) view.bars.instanceColor.needsUpdate = true;
 }
 

@@ -1,5 +1,20 @@
 import type { MapId } from './maps.ts';
 
+export const EMOTES = ['wave', 'dance', 'laugh', 'flex', 'cheer'] as const;
+export type EmoteId = (typeof EMOTES)[number];
+
+export function isEmote(value: string | undefined): value is EmoteId {
+  return value === 'wave' || value === 'dance' || value === 'laugh' || value === 'flex' || value === 'cheer';
+}
+
+const EMOTE_KEY: Record<string, EmoteId> = {
+  z: 'wave',
+  x: 'dance',
+  c: 'laugh',
+  v: 'flex',
+  b: 'cheer',
+};
+
 export type TdCommand =
   | { type: 'roll' }
   | { type: 'truck' }
@@ -18,13 +33,16 @@ export type TdCommand =
   | { type: 'close-reveal' }
   | { type: 'again' }
   | { type: 'exit' }
-  | { type: 'mute' };
+  | { type: 'mute' }
+  | { type: 'slash' }
+  | { type: 'emote'; id: EmoteId };
 
 export interface TdFrame {
   moveX: number;
   moveZ: number;
   interact: boolean;
   pointerDown: boolean;
+  slash: boolean;
   pointerX: number;
   pointerY: number;
   digit: number | null;
@@ -36,6 +54,7 @@ export class TdInput {
   private readonly commands: TdCommand[] = [];
   private interact = false;
   private pointerDown = false;
+  private slash = false;
   private digit: number | null = null;
   private canvas: HTMLElement | null = null;
   readonly pointer = { x: 0, y: 0 };
@@ -72,6 +91,7 @@ export class TdInput {
       moveZ: (down ? 1 : 0) - (up ? 1 : 0),
       interact: this.interact,
       pointerDown: this.pointerDown,
+      slash: this.slash,
       pointerX: this.pointer.x,
       pointerY: this.pointer.y,
       digit: this.digit,
@@ -79,6 +99,7 @@ export class TdInput {
     };
     this.interact = false;
     this.pointerDown = false;
+    this.slash = false;
     this.digit = null;
     return frame;
   }
@@ -95,6 +116,11 @@ export class TdInput {
 
   private onPointerDown = (event: PointerEvent): void => {
     this.setPointer(event);
+    if (event.button === 2) {
+      this.slash = true;
+      return;
+    }
+    if (event.button !== 0) return;
     this.pointerDown = true;
   };
 
@@ -111,6 +137,9 @@ export class TdInput {
     const key = event.key.toLowerCase();
     this.keys.add(key);
     if (key === 'e') this.interact = true;
+    if (key === 'f') this.slash = true;
+    const emote = EMOTE_KEY[key];
+    if (emote) this.commands.push({ type: 'emote', id: emote });
     if (key === ' ') {
       event.preventDefault();
       this.commands.push({ type: 'send' });

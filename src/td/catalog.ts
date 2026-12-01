@@ -87,7 +87,7 @@ export const PAINT = [
   0x6c5ce7, 0xfd79a8, 0x00b894, 0x0984e3, 0xe17055, 0xfdcb6e, 0x636e72, 0xdfe6e9,
 ] as const;
 
-export const STARTER_IDS = [0, 17, 34, 51, 85, 105] as const;
+export const STARTER_IDS = [0] as const;
 
 export const MUTATION_LABEL: Record<Mutation, string> = {
   normal: 'Normal',

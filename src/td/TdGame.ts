@@ -2,13 +2,17 @@ import * as THREE from 'three';
 import { DELTA_CAP, FIXED_DT, MAX_SUBSTEPS, PIXEL_RATIO_CAP, TD } from '../core/Constants.ts';
 import { Sfx } from './audio.ts';
 import { lookFromId, unitById, type Mutation, type UnitDef } from './catalog.ts';
-import { TdInput, type TdCommand, type TdFrame } from './input.ts';
+import { TdInput, type EmoteId, type TdCommand, type TdFrame } from './input.ts';
 import { kindLabel, mapById, plannedWaves, type MapId } from './maps.ts';
 import {
+  activeBoss,
   createMatch,
+  faceHero,
+  moveHero,
   placeTower,
   sendWave,
   stepMatch,
+  swingSword,
   type MatchState,
   type PlaceError,
 } from './match.ts';
@@ -80,7 +84,7 @@ export class TdGame {
   private profile: Profile;
   private screen: HudModel['screen'] = 'yard';
   private players = 1;
-  private mode: MapId = 'farm';
+  private mode: MapId = 'easy';
   private codexPage = 0;
   private paused = false;
   private departing = false;
@@ -93,6 +97,12 @@ export class TdGame {
   private banked = false;
   private bailed = false;
   private selected: string | null = null;
+  private hero: THREE.Group | null = null;
+  private sword: THREE.Object3D | null = null;
+  private swingLeft = 0;
+  private emote: EmoteId | null = null;
+  private emoteUntil = 0;
+  private readonly bubbleWorld = new THREE.Vector3();
   private prompt = '';
   private ownedStamp = '';
   private trayStamp = '';
@@ -219,6 +229,7 @@ export class TdGame {
     this.door(delta);
     this.player.position.set(this.playerPos.x, 0, this.playerPos.z);
     this.player.rotation.y = this.facing;
+    this.poseHero(delta);
     if (this.departing) this.fade = Math.min(1, this.departT / 0.8);
     else this.fade = Math.max(0, this.fade - delta * 1.35);
     this.hud.sync(this.model());
@@ -235,6 +246,7 @@ export class TdGame {
     if (sample.interact && this.screen === 'yard') this.interact();
     if (sample.pointerDown && this.screen === 'yard') this.pickYard();
     if (sample.pointerDown && this.screen === 'match' && !this.paused) this.pickTile();
+    if (sample.slash) this.trySlash();
   }
 
   private command(command: TdCommand): void {
@@ -275,6 +287,8 @@ export class TdGame {
       this.selected = this.selected === command.uid ? null : command.uid;
       this.audio.click();
     } else if (command.type === 'send') this.send();
+    else if (command.type === 'slash') this.trySlash();
+    else if (command.type === 'emote') this.playEmote(command.id);
     else if (command.type === 'pause') this.onPause();
     else if (command.type === 'resume') this.paused = false;
     else if (command.type === 'give-up') this.finish(true);
@@ -332,6 +346,66 @@ export class TdGame {
     this.audio.depart();
   }
 
+  private trySlash(): void {
+    if (!this.match || this.screen !== 'match' || this.paused) return;
+    this.ndc.set(this.input.pointer.x, this.input.pointer.y);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    if (this.raycaster.ray.intersectPlane(this.ground, this.aim)) faceHero(this.match, this.aim.x, this.aim.z);
+    const hits = swingSword(this.match);
+    if (hits < 0) return;
+    this.swingLeft = 0.28;
+    this.audio.slash();
+    if (hits > 0) this.hud.toast(hits === 1 ? 'Cut!' : `Cut ${hits}!`);
+  }
+
+  private playEmote(id: EmoteId): void {
+    if (this.screen === 'codex' || this.screen === 'truck' || this.screen === 'result') return;
+    this.emote = id;
+    this.emoteUntil = this.clock + 1.7;
+    this.audio.emote();
+  }
+
+  private poseHero(delta: number): void {
+    const acting = this.emote !== null && this.clock < this.emoteUntil;
+    const actor = this.screen === 'match' || this.screen === 'result' ? this.hero : this.player;
+    if (this.hero && this.match && (this.screen === 'match' || this.screen === 'result')) {
+      const hop = acting && this.emote === 'cheer' ? Math.abs(Math.sin(this.clock * 10)) * 0.35 : 0;
+      const flex = acting && this.emote === 'flex' ? 1 + Math.sin(this.clock * 8) * 0.08 : 1;
+      const laugh = acting && this.emote === 'laugh' ? Math.sin(this.clock * 16) * 0.12 : 0;
+      this.hero.position.set(this.match.heroX, hop, this.match.heroZ);
+      this.hero.rotation.x = laugh;
+      this.hero.rotation.z = acting && this.emote === 'wave' ? Math.sin(this.clock * 14) * 0.18 : 0;
+      this.hero.rotation.y = acting && this.emote === 'dance' ? this.clock * 6 : this.match.heroFacing;
+      this.hero.scale.setScalar(1.7 * flex);
+      if (this.sword) {
+        const swing = this.swingLeft > 0 ? 1 - this.swingLeft / 0.28 : 0;
+        this.sword.rotation.y = swing === 0 ? 0.35 : -1.5 + swing * 2.8;
+        this.sword.rotation.z = swing === 0 ? -0.15 : -1 + swing * 1.5;
+      }
+    } else {
+      this.player.position.y = acting && this.emote === 'cheer' ? Math.abs(Math.sin(this.clock * 10)) * 0.35 : 0;
+      this.player.rotation.x = acting && this.emote === 'laugh' ? Math.sin(this.clock * 16) * 0.15 : 0;
+      this.player.rotation.z = acting && this.emote === 'wave' ? Math.sin(this.clock * 14) * 0.2 : 0;
+      this.player.scale.setScalar(acting && this.emote === 'flex' ? 1 + Math.sin(this.clock * 8) * 0.08 : 1);
+      if (acting && this.emote === 'dance') this.player.rotation.y = this.clock * 6;
+    }
+    if (this.swingLeft > 0) this.swingLeft = Math.max(0, this.swingLeft - delta);
+    if (!acting || !actor) {
+      this.hud.placeBubble(null, 0, 0);
+      return;
+    }
+    actor.getWorldPosition(this.bubbleWorld);
+    this.bubbleWorld.y += 2.4;
+    this.bubbleWorld.project(this.camera);
+    const width = this.renderer.domElement.clientWidth;
+    const height = this.renderer.domElement.clientHeight;
+    this.hud.placeBubble(
+      EMOTE_BUBBLE[this.emote ?? 'wave'],
+      (this.bubbleWorld.x * 0.5 + 0.5) * width,
+      (-this.bubbleWorld.y * 0.5 + 0.5) * height,
+    );
+  }
+
   private send(): void {
     if (!this.match || this.screen !== 'match' || this.paused) return;
     if (this.match.phase === 'build' && this.match.towers.length === 0 && !this.warnedEmpty) {
@@ -381,6 +455,11 @@ export class TdGame {
     if (!hit) return;
     const tileX = Math.floor(this.aim.x / this.match.tile);
     const tileZ = Math.floor(this.aim.z / this.match.tile);
+    if (!this.selected) {
+      faceHero(this.match, this.aim.x, this.aim.z);
+      this.trySlash();
+      return;
+    }
     const owned = this.profile.owned.find((unit) => unit.uid === this.selected);
     const error = placeTower(this.match, owned, tileX, tileZ);
     if (error) {
@@ -410,12 +489,11 @@ export class TdGame {
       }
     }
     if (this.screen !== 'match' || !this.match || this.paused) return;
+    moveHero(this.match, sample.moveX, sample.moveZ, delta);
     this.acc += delta;
     let steps = 0;
     while (this.acc >= FIXED_DT && steps < MAX_SUBSTEPS) {
-      const lives = this.match.lives;
       stepMatch(this.match, FIXED_DT);
-      if (this.match.lives < lives) this.shake = 0.3;
       if (this.match.shotCount > 0) this.audio.shot(this.clock);
       for (let i = 0; i < this.match.shotCount; i += 1) {
         const shot = this.match.shots[i];
@@ -455,6 +533,24 @@ export class TdGame {
     this.field = buildBattlefield(map);
     this.bolts = createBolts();
     this.field.group.add(this.bolts.group);
+    this.hero = buildFigure(lookFromId(12), 'normal');
+    this.hero.scale.setScalar(1.7);
+    const blade = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.08, 1.7),
+      new THREE.MeshStandardMaterial({
+        color: 0xf7fbff,
+        metalness: 0.72,
+        roughness: 0.18,
+        emissive: 0x9ecfff,
+        emissiveIntensity: 0.35,
+      }),
+    );
+    blade.position.set(0.58, 1.2, 0.62);
+    blade.userData.ownMat = true;
+    this.hero.add(blade);
+    this.sword = blade;
+    this.hero.position.set(this.match.heroX, 0, this.match.heroZ);
+    this.field.group.add(this.hero);
     this.scene.add(this.field.group);
     this.yard.visible = false;
     this.selected = null;
@@ -480,7 +576,7 @@ export class TdGame {
     this.result = resultCopy(this.match.mode, won, bailed, this.match.wavesCleared, amount);
     this.screen = 'result';
     this.paused = false;
-    if (won) this.audio.win();
+    if (won || amount > 0) this.audio.win();
     else this.audio.lose();
   }
 
@@ -498,6 +594,9 @@ export class TdGame {
     this.bolts = null;
     this.match = null;
     this.towerMeshes.clear();
+    this.hero = null;
+    this.sword = null;
+    this.swingLeft = 0;
     this.yard.visible = true;
   }
 
@@ -545,8 +644,13 @@ export class TdGame {
       const cx = (this.match.cols * this.match.tile) / 2;
       const cz = (this.match.rows * this.match.tile) / 2;
       const span = Math.max(this.match.cols, this.match.rows) * this.match.tile;
-      this.camTo.set(cx + span * 0.08, span * 0.98, cz + span * 0.86);
-      this.lookTo.set(cx, 0, cz);
+      const hx = this.match.heroX;
+      const hz = this.match.heroZ;
+      const lookX = cx + (hx - cx) * 0.62;
+      const lookZ = cz + (hz - cz) * 0.62;
+      const height = Math.max(11, span * 0.58);
+      this.camTo.set(lookX + height * 0.12, height, lookZ + height * 0.7);
+      this.lookTo.set(lookX, 0.8, lookZ);
     } else if (this.screen === 'truck' || this.departing) {
       this.truck.group.updateWorldMatrix(true, false);
       this.camTo.copy(this.insideCam).applyMatrix4(this.truck.group.matrixWorld);
@@ -600,6 +704,7 @@ export class TdGame {
     const match = this.match;
     const total = match ? plannedWaves(match.mode) : null;
     const waveNumber = match ? match.waveIndex + 1 : 1;
+    const boss = match ? activeBoss(match) : null;
     return {
       screen: this.screen,
       bank: this.profile.bank,
@@ -620,13 +725,15 @@ export class TdGame {
       selectedUid: this.selected,
       match: match
         ? {
-            lives: match.lives,
-            maxLives: match.maxLives,
             cash: match.cash,
             waveLabel: total ? `Wave ${waveNumber} / ${total}` : `Wave ${waveNumber}`,
-            status: match.phase === 'combat' && match.current ? kindLabel(match.current.kind) : 'Place fighters, then send the wave',
+            status:
+              match.phase === 'combat' && match.current
+                ? kindLabel(match.current.kind)
+                : 'WASD to run. Slash to cut zombies.',
             sendLabel: match.phase === 'build' ? 'Send wave' : 'They are coming',
             canSend: this.screen === 'match' && !this.paused && match.phase === 'build',
+            boss: boss ? { name: boss.name, hp: boss.hp, max: boss.maxHp } : null,
           }
         : null,
       result: this.result,
@@ -702,6 +809,14 @@ export class TdGame {
     if (!document.hidden) this.lastFrame = 0;
   };
 }
+
+const EMOTE_BUBBLE: Record<EmoteId, string> = {
+  wave: 'Hey!',
+  dance: 'Yeah!',
+  laugh: 'Ha ha!',
+  flex: 'Strong!',
+  cheer: 'Woo!',
+};
 
 function powerText(mutation: Mutation): string {
   if (mutation === 'galaxy') return `Galaxy · ${TD.GALAXY_POWER}× power`;

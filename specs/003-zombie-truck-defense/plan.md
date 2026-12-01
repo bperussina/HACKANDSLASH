@@ -6,7 +6,7 @@
 
 ## Summary
 
-Add a second game, Zombie Truck Defense, beside The Demolisher. The player rolls from a 2,000-fighter roster, rides a truck with 1–4 crew, and places those fighters on grass while zombies walk a road toward the truck. Farm Road pays $200. Harder roads pay more. Endless pays $40 per finished wave. Simulation stays headless. Three.js only draws it.
+Add a second game, Zombie Truck Defense, beside The Demolisher. The player rolls from a 2,000-fighter roster, rides a truck with 1–4 crew, and places those fighters on grass while zombies walk a road toward the truck. Easy pays $200. Medium, Hard, and Nightmare pay more. Endless pays $40 per finished wave. The player swings a sword. Nobody on the player's side can die. Simulation stays headless. Three.js only draws it.
 
 ## Technical Context
 

@@ -1,6 +1,7 @@
 import { TD } from '../core/Constants.ts';
 import { mutationPower, unitById, type AttackStyle, type Mutation } from './catalog.ts';
 import {
+  bossName,
   buildSnake,
   mapById,
   waveAt,
@@ -38,6 +39,7 @@ export interface Zombie {
   x: number;
   z: number;
   facing: number;
+  name: string;
 }
 
 export interface Tower {
@@ -93,6 +95,10 @@ export interface MatchState {
   shotCount: number;
   shots: ShotFlash[];
   time: number;
+  heroX: number;
+  heroZ: number;
+  heroFacing: number;
+  swordCooldown: number;
 }
 
 const scratch = { x: 0, z: 0, facing: 0 };
@@ -113,6 +119,7 @@ function deadZombie(): Zombie {
     x: 0,
     z: 0,
     facing: 0,
+    name: '',
   };
 }
 
@@ -176,7 +183,7 @@ export function createMatch(mode: MapId, players: number): MatchState {
     style: 'bullet' as const,
     mutation: 'normal' as const,
   }));
-  return {
+  const state: MatchState = {
     mode,
     players: crew,
     cols: map.cols,
@@ -202,7 +209,32 @@ export function createMatch(mode: MapId, players: number): MatchState {
     shotCount: 0,
     shots,
     time: 0,
+    heroX: 0,
+    heroZ: 0,
+    heroFacing: 0,
+    swordCooldown: 0,
   };
+  placeHero(state);
+  return state;
+}
+
+function placeHero(state: MatchState): void {
+  const midX = Math.floor(state.cols / 2);
+  const midZ = Math.floor(state.rows / 2);
+  const span = Math.max(state.cols, state.rows);
+  for (let radius = 0; radius < span; radius += 1) {
+    for (let z = midZ - radius; z <= midZ + radius; z += 1) {
+      for (let x = midX - radius; x <= midX + radius; x += 1) {
+        if (x < 0 || z < 0 || x >= state.cols || z >= state.rows) continue;
+        if (state.grid[z * state.cols + x] !== TILE_EMPTY) continue;
+        state.heroX = (x + 0.5) * state.tile;
+        state.heroZ = (z + 0.5) * state.tile;
+        return;
+      }
+    }
+  }
+  state.heroX = state.tile * 0.5;
+  state.heroZ = state.tile * 0.5;
 }
 
 export function sendWave(state: MatchState): boolean {
@@ -396,6 +428,7 @@ function spawnOne(state: MatchState, wave: WaveDef): boolean {
   slot.x = scratch.x;
   slot.z = scratch.z;
   slot.facing = scratch.facing;
+  slot.name = wave.kind === 'boss' ? bossName(state.mode) : '';
   return true;
 }
 
@@ -423,13 +456,7 @@ function moveZombies(state: MatchState, dt: number): void {
     zombie.distance += zombie.speed * (slow ? TD.SLOW_FACTOR : 1) * dt;
     if (zombie.distance >= state.pathLength) {
       zombie.alive = false;
-      state.lives -= zombie.leak;
       state.leaked += 1;
-      if (state.lives <= 0) {
-        state.lives = 0;
-        state.phase = 'defeat';
-        return;
-      }
       continue;
     }
     samplePath(state.waypoints, zombie.distance, scratch);
@@ -471,6 +498,7 @@ export function stepMatch(state: MatchState, dt: number): void {
   if (step === 0 || state.phase === 'victory' || state.phase === 'defeat') return;
   state.time += step;
   state.shotCount = 0;
+  state.swordCooldown = Math.max(0, state.swordCooldown - step);
   if (state.phase !== 'combat') return;
   spawn(state, step);
   if (state.phase !== 'combat') return;
@@ -482,4 +510,49 @@ export function stepMatch(state: MatchState, dt: number): void {
 
 export function aliveZombies(state: MatchState): number {
   return aliveCount(state);
+}
+
+export function activeBoss(state: MatchState): Zombie | null {
+  for (const zombie of state.zombies) {
+    if (zombie.alive && zombie.kind === 'boss') return zombie;
+  }
+  return null;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+/** The hero walks the field. Fighters and the hero have no health to lose. */
+export function moveHero(state: MatchState, moveX: number, moveZ: number, dt: number): void {
+  if (state.phase === 'victory' || state.phase === 'defeat') return;
+  const length = Math.hypot(moveX, moveZ);
+  if (length === 0) return;
+  const step = Math.min(Math.max(dt, 0), 0.1);
+  const speed = TD.HERO_SPEED * step;
+  state.heroX = clamp(state.heroX + (moveX / length) * speed, 0.4, state.cols * state.tile - 0.4);
+  state.heroZ = clamp(state.heroZ + (moveZ / length) * speed, 0.4, state.rows * state.tile - 0.4);
+  state.heroFacing = Math.atan2(moveX, moveZ);
+}
+
+export function faceHero(state: MatchState, x: number, z: number): void {
+  state.heroFacing = Math.atan2(x - state.heroX, z - state.heroZ);
+}
+
+/** Returns how many zombies the swing hit. -1 means the sword is still cooling down. */
+export function swingSword(state: MatchState): number {
+  if (state.phase === 'victory' || state.phase === 'defeat') return -1;
+  if (state.swordCooldown > 0) return -1;
+  state.swordCooldown = TD.SWORD_COOLDOWN;
+  const range2 = TD.SWORD_RANGE * TD.SWORD_RANGE;
+  let hits = 0;
+  for (const zombie of state.zombies) {
+    if (!zombie.alive) continue;
+    const dx = zombie.x - state.heroX;
+    const dz = zombie.z - state.heroZ;
+    if (dx * dx + dz * dz > range2) continue;
+    hurt(state, zombie, TD.SWORD_DAMAGE);
+    hits += 1;
+  }
+  return hits;
 }

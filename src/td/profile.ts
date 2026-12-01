@@ -33,7 +33,7 @@ export type RollOutcome =
   | { ok: true; profile: Profile; unit: OwnedUnit; def: UnitDef }
   | { ok: false; profile: Profile; reason: 'broke' };
 
-const SAVE_KEY = 'hackandslash.zombie-truck.v1';
+const SAVE_KEY = 'hackandslash.zombie-truck.v2';
 
 export function freshProfile(): Profile {
   return {

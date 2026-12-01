@@ -45,6 +45,16 @@ export class Sfx {
     this.tone(110, 0.12, 'sawtooth', 0.03);
   }
 
+  slash(): void {
+    this.tone(180, 0.05, 'sawtooth', 0.04);
+    this.tone(420, 0.08, 'square', 0.03, 0.02);
+  }
+
+  emote(): void {
+    this.tone(660, 0.07, 'triangle', 0.04);
+    this.tone(880, 0.09, 'triangle', 0.03, 0.06);
+  }
+
   shot(now: number): void {
     if (now - this.lastShot < 0.045) return;
     this.lastShot = now;

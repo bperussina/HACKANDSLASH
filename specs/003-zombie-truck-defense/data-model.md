@@ -37,7 +37,7 @@ Copies are separate. Each copy can be placed once per match.
 
 | Field | Notes |
 | --- | --- |
-| mode | farm, city, hospital, endless |
+| mode | easy, medium, hard, nightmare, endless |
 | players | 1–4 |
 | lives, cash | Truck strength and match money |
 | phase | build, combat, victory, defeat |
@@ -50,10 +50,11 @@ Copies are separate. Each copy can be placed once per match.
 
 | Ending | Bank change |
 | --- | --- |
-| Farm clear | +$200 |
-| City clear | +$500 |
-| Hospital clear | +$1,000 |
-| Story loss or bail | +$0 |
+| Easy clear | +$200 |
+| Medium clear | +$350 |
+| Hard clear | +$500 |
+| Nightmare clear | +$1,000 |
+| Abandoned story map | +$0 |
 | Endless, N waves finished | +$40 × N |
 
 Match money is discarded.

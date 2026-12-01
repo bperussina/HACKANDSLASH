@@ -1,6 +1,6 @@
 import { TD } from '../core/Constants.ts';
 import { CATALOG, MUTATION_LABEL, paintHex, type Look, type Mutation } from './catalog.ts';
-import type { TdCommand } from './input.ts';
+import { EMOTES, isEmote, type EmoteId, type TdCommand } from './input.ts';
 import { MAPS, MAP_ORDER, plannedWaves, type MapId } from './maps.ts';
 
 export function money(value: number): string {
@@ -43,13 +43,12 @@ export interface HudModel {
   trayStamp: string;
   selectedUid: string | null;
   match: {
-    lives: number;
-    maxLives: number;
     cash: number;
     waveLabel: string;
     status: string;
     sendLabel: string;
     canSend: boolean;
+    boss: { name: string; hp: number; max: number } | null;
   } | null;
   result: { title: string; detail: string } | null;
 }
@@ -65,7 +64,6 @@ export class TdHud {
   private readonly galaxyFill: HTMLElement;
   private readonly bankEl: HTMLElement;
   private readonly matchBankEl: HTMLElement;
-  private readonly lifeFill: HTMLElement;
   private readonly waveEl: HTMLElement;
   private readonly statusEl: HTMLElement;
   private readonly cashEl: HTMLElement;
@@ -77,6 +75,10 @@ export class TdHud {
   private readonly resultEl: HTMLElement;
   private readonly resultTitle: HTMLElement;
   private readonly resultDetail: HTMLElement;
+  private readonly bossEl: HTMLElement;
+  private readonly bossNameEl: HTMLElement;
+  private readonly bossFill: HTMLElement;
+  private readonly bubbleEl: HTMLElement;
   private toastUntil = 0;
   private codexKey = '';
   private trayKey = '';
@@ -138,10 +140,14 @@ export class TdHud {
         <button type="button" class="go" data-act="close-reveal">Nice</button>
       </section>
       <section class="td-match" data-screen="match" hidden>
+        <div class="td-boss" data-ref="boss" hidden>
+          <p data-ref="boss-name">Boss</p>
+          <div class="td-boss-track"><i data-ref="boss-fill"></i></div>
+        </div>
         <div class="td-top">
           <div class="td-panel">
-            <p class="td-kicker">Truck</p>
-            <div class="td-life"><i data-ref="life"></i></div>
+            <p class="td-kicker">You</p>
+            <p class="td-stat">You can't die</p>
             <p class="td-stat" data-ref="wave"></p>
             <p class="td-stat" data-ref="status"></p>
           </div>
@@ -150,7 +156,10 @@ export class TdHud {
             <p class="td-money" data-ref="cash">$0</p>
             <p class="td-stat">Bank <b data-ref="match-bank">$0</b></p>
           </div>
-          <button type="button" class="go td-send" data-act="send" data-ref="send">Send wave</button>
+          <div class="td-fight">
+            <button type="button" class="td-slash" data-act="slash">Slash</button>
+            <button type="button" class="go td-send" data-act="send" data-ref="send">Send wave</button>
+          </div>
         </div>
         <div class="td-bottom">
           <div class="td-tray" data-ref="tray"></div>
@@ -171,6 +180,7 @@ export class TdHud {
           <button type="button" class="ghost" data-act="yard">The yard</button>
         </div>
       </section>
+      <div class="td-bubble" data-ref="bubble" hidden></div>
       <div class="td-prompt" data-ref="prompt" hidden></div>
       <div class="td-toast" data-ref="toast" hidden></div>
       <div class="td-fade" data-ref="fade"></div>
@@ -203,7 +213,6 @@ export class TdHud {
     this.promptEl = this.ref('prompt');
     this.fadeEl = this.ref('fade');
     this.toastEl = this.ref('toast');
-    this.lifeFill = this.ref('life');
     this.waveEl = this.ref('wave');
     this.statusEl = this.ref('status');
     this.cashEl = this.ref('cash');
@@ -216,7 +225,41 @@ export class TdHud {
     this.resultEl = this.root.querySelector('[data-screen="result"]') as HTMLElement;
     this.resultTitle = this.ref('result-title');
     this.resultDetail = this.ref('result-detail');
+    this.bossEl = this.ref('boss');
+    this.bossNameEl = this.ref('boss-name');
+    this.bossFill = this.ref('boss-fill');
+    this.bubbleEl = this.ref('bubble');
+    const yardActions = this.root.querySelector('.td-actions');
+    const matchBottom = this.root.querySelector('.td-bottom');
+    if (yardActions) this.emoteRow(yardActions);
+    if (matchBottom) this.emoteRow(matchBottom);
     this.root.addEventListener('click', this.onClick);
+  }
+
+  placeBubble(text: string | null, x: number, y: number): void {
+    if (!text) {
+      this.bubbleEl.hidden = true;
+      return;
+    }
+    this.bubbleEl.hidden = false;
+    this.bubbleEl.textContent = text;
+    this.bubbleEl.style.left = `${x}px`;
+    this.bubbleEl.style.top = `${y}px`;
+  }
+
+  private emoteRow(parent: Element): void {
+    const row = document.createElement('div');
+    row.className = 'td-emotes';
+    for (const id of EMOTES) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ghost';
+      button.dataset.act = 'emote';
+      button.dataset.emote = id;
+      button.textContent = EMOTE_LABEL[id];
+      row.append(button);
+    }
+    parent.append(row);
   }
 
   destroy(): void {
@@ -276,9 +319,13 @@ export class TdHud {
   private paintMatch(model: HudModel): void {
     const match = model.match;
     if (!match) return;
-    const ratio = match.maxLives > 0 ? match.lives / match.maxLives : 0;
-    this.lifeFill.style.transform = `scaleX(${Math.max(0, ratio)})`;
-    this.lifeFill.style.background = ratio > 0.35 ? '#7dffa8' : '#ff5d4a';
+    const boss = match.boss;
+    this.bossEl.hidden = !boss;
+    if (boss) {
+      this.bossNameEl.textContent = boss.name;
+      const ratio = boss.max > 0 ? boss.hp / boss.max : 0;
+      this.bossFill.style.transform = `scaleX(${Math.max(0.04, ratio)})`;
+    }
     this.waveEl.textContent = match.waveLabel;
     this.statusEl.textContent = match.status;
     this.cashEl.textContent = money(match.cash);
@@ -378,6 +425,8 @@ export class TdHud {
     else if (act === 'yard') this.push({ type: 'yard' });
     else if (act === 'depart') this.push({ type: 'depart' });
     else if (act === 'send') this.push({ type: 'send' });
+    else if (act === 'slash') this.push({ type: 'slash' });
+    else if (act === 'emote' && isEmote(target.dataset.emote)) this.push({ type: 'emote', id: target.dataset.emote });
     else if (act === 'resume') this.push({ type: 'resume' });
     else if (act === 'give-up') this.push({ type: 'give-up' });
     else if (act === 'again') this.push({ type: 'again' });
@@ -390,8 +439,16 @@ export class TdHud {
   };
 }
 
+const EMOTE_LABEL: Record<EmoteId, string> = {
+  wave: 'Wave',
+  dance: 'Dance',
+  laugh: 'Laugh',
+  flex: 'Flex',
+  cheer: 'Cheer',
+};
+
 function isMode(value: string | undefined): value is MapId {
-  return value === 'farm' || value === 'city' || value === 'hospital' || value === 'endless';
+  return value === 'easy' || value === 'medium' || value === 'hard' || value === 'nightmare' || value === 'endless';
 }
 
 function mini(look: Look, mutation: Mutation): HTMLElement {
