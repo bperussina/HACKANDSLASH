@@ -1,5 +1,7 @@
 import { TD } from '../core/Constants.ts';
+import { kickBall, stepBall, type Ball } from './ball.ts';
 import { mutationPower, unitById, type AttackStyle, type Mutation } from './catalog.ts';
+import { weaponById, weaponPower, type WeaponId } from './weapons.ts';
 import {
   bossName,
   buildSnake,
@@ -58,6 +60,32 @@ export interface Tower {
   style: AttackStyle;
   splash: number;
   slow: number;
+  level: number;
+  flight: boolean;
+  baseDamage: number;
+  baseRange: number;
+}
+
+export interface Marcher {
+  uid: string;
+  defId: number;
+  mutation: Mutation;
+  name: string;
+  tileX: number;
+  tileZ: number;
+  level: number;
+  hp: number;
+  maxHp: number;
+  baseHp: number;
+  damage: number;
+  baseDamage: number;
+  speed: number;
+  distance: number;
+  cooldown: number;
+  respawn: number;
+  x: number;
+  z: number;
+  facing: number;
 }
 
 export interface ShotFlash {
@@ -99,6 +127,8 @@ export interface MatchState {
   heroZ: number;
   heroFacing: number;
   swordCooldown: number;
+  marchers: Marcher[];
+  ball: Ball;
 }
 
 const scratch = { x: 0, z: 0, facing: 0 };
@@ -213,9 +243,35 @@ export function createMatch(mode: MapId, players: number): MatchState {
     heroZ: 0,
     heroFacing: 0,
     swordCooldown: 0,
+    marchers: [],
+    ball: {
+      x: (map.cols * TD.TILE) / 2 + TD.TILE,
+      z: (map.rows * TD.TILE) / 2,
+      vx: 0,
+      vz: 0,
+    },
   };
   placeHero(state);
   return state;
+}
+
+function levelMul(level: number): number {
+  return 1 + (level - 1) * 0.55;
+}
+
+export function upgradeCost(level: number): number {
+  return TD.UPGRADE_BASE * Math.max(1, level);
+}
+
+/** Level 1 stays the size you placed. Each upgrade doubles that size. */
+export function upgradeScale(level: number): number {
+  const steps = Math.max(0, Math.floor(level) - 1);
+  return TD.UPGRADE_SIZE ** Math.min(2, steps);
+}
+
+function cellTaken(state: MatchState, tileX: number, tileZ: number): boolean {
+  if (state.towers.some((tower) => tower.tileX === tileX && tower.tileZ === tileZ)) return true;
+  return state.marchers.some((marcher) => marcher.tileX === tileX && marcher.tileZ === tileZ);
 }
 
 function placeHero(state: MatchState): void {
@@ -259,16 +315,48 @@ export function placeTower(state: MatchState, owned: OwnedUnit | undefined, tile
   if (state.phase === 'victory' || state.phase === 'defeat') return 'closed';
   if (!owned) return 'missing';
   if (tileX < 0 || tileZ < 0 || tileX >= state.cols || tileZ >= state.rows) return 'bounds';
-  const cell = state.grid[cellIndex(state, tileX, tileZ)];
-  if (cell === TILE_PATH) return 'road';
-  if (cell === TILE_TOWER) return 'occupied';
-  if (state.towers.length >= TD.MAX_TOWERS) return 'full';
-  if (state.towers.some((tower) => tower.uid === owned.uid)) return 'already';
+  const cell = state.grid[cellIndex(state, tileX, tileZ)] ?? TILE_EMPTY;
   const def = unitById(owned.defId);
+  const flying = def.flight || def.placement === 'anywhere';
+  if (!flying && cell !== TILE_EMPTY && cell !== TILE_PATH) return 'occupied';
+  if (cellTaken(state, tileX, tileZ)) return 'occupied';
+  if (state.towers.length + state.marchers.length >= TD.MAX_TOWERS) return 'full';
+  if (state.towers.some((tower) => tower.uid === owned.uid) || state.marchers.some((marcher) => marcher.uid === owned.uid)) return 'already';
   if (state.cash < def.deployCost) return 'cash';
   const power = mutationPower(owned.mutation);
   state.cash -= def.deployCost;
-  state.grid[cellIndex(state, tileX, tileZ)] = TILE_TOWER;
+  if (!flying && cell === TILE_PATH) {
+    const marcher: Marcher = {
+      uid: owned.uid,
+      defId: def.id,
+      mutation: owned.mutation,
+      name: def.name,
+      tileX,
+      tileZ,
+      level: 1,
+      hp: TD.MARCH_HP,
+      maxHp: TD.MARCH_HP,
+      baseHp: TD.MARCH_HP,
+      damage: def.damage * power.damage * 1.4,
+      baseDamage: def.damage * power.damage * 1.4,
+      speed: TD.MARCH_SPEED,
+      distance: state.pathLength,
+      cooldown: 0.2,
+      respawn: 0,
+      x: 0,
+      z: 0,
+      facing: 0,
+    };
+    samplePath(state.waypoints, marcher.distance, scratch);
+    marcher.x = scratch.x;
+    marcher.z = scratch.z;
+    marcher.facing = scratch.facing + Math.PI;
+    state.marchers.push(marcher);
+    return null;
+  }
+  if (cell === TILE_EMPTY) state.grid[cellIndex(state, tileX, tileZ)] = TILE_TOWER;
+  const damage = def.damage * power.damage;
+  const range = def.range * power.range;
   state.towers.push({
     uid: owned.uid,
     defId: def.id,
@@ -278,14 +366,42 @@ export function placeTower(state: MatchState, owned: OwnedUnit | undefined, tile
     tileZ,
     x: (tileX + 0.5) * state.tile,
     z: (tileZ + 0.5) * state.tile,
-    damage: def.damage * power.damage,
-    range: def.range * power.range,
+    damage,
+    range,
     fireRate: Math.max(0.2, def.fireRate),
     cooldown: (def.id % 7) * 0.04,
     style: def.style,
     splash: def.splash,
     slow: def.slow,
+    level: 1,
+    flight: flying,
+    baseDamage: damage,
+    baseRange: range,
   });
+  return null;
+}
+
+export function upgradeUnit(state: MatchState, uid: string): 'missing' | 'max' | 'cash' | null {
+  const tower = state.towers.find((entry) => entry.uid === uid);
+  const marcher = state.marchers.find((entry) => entry.uid === uid);
+  const level = tower?.level ?? marcher?.level;
+  if (!level) return 'missing';
+  if (level >= 3) return 'max';
+  const cost = upgradeCost(level);
+  if (state.cash < cost) return 'cash';
+  state.cash -= cost;
+  const next = level + 1;
+  if (tower) {
+    tower.level = next;
+    tower.damage = tower.baseDamage * levelMul(next);
+    tower.range = tower.baseRange * (1 + (next - 1) * 0.12);
+    return null;
+  }
+  if (!marcher) return 'missing';
+  marcher.level = next;
+  marcher.damage = marcher.baseDamage * levelMul(next);
+  marcher.maxHp = marcher.baseHp * levelMul(next);
+  marcher.hp = marcher.maxHp;
   return null;
 }
 
@@ -484,6 +600,49 @@ function aliveCount(state: MatchState): number {
   return count;
 }
 
+function stepMarchers(state: MatchState, dt: number): void {
+  for (const marcher of state.marchers) {
+    if (marcher.respawn > 0) {
+      marcher.respawn -= dt;
+      if (marcher.respawn <= 0) {
+        marcher.respawn = 0;
+        marcher.hp = marcher.maxHp;
+        marcher.distance = state.pathLength;
+      }
+      continue;
+    }
+    let prey: Zombie | null = null;
+    let gap = 1.5;
+    for (const zombie of state.zombies) {
+      if (!zombie.alive) continue;
+      const along = marcher.distance - zombie.distance;
+      if (along < 0 || along > gap) continue;
+      prey = zombie;
+      gap = along;
+    }
+    if (prey) {
+      marcher.cooldown -= dt;
+      if (marcher.cooldown <= 0) {
+        hurt(state, prey, marcher.damage);
+        marcher.cooldown = 0.42;
+      }
+      marcher.hp -= 12 * dt;
+      if (marcher.hp <= 0) {
+        marcher.hp = 0;
+        marcher.respawn = 3.5;
+        continue;
+      }
+    } else if (state.phase === 'combat') {
+      marcher.distance = Math.max(0, marcher.distance - marcher.speed * dt);
+      if (marcher.distance <= 0.25) marcher.distance = state.pathLength;
+    }
+    samplePath(state.waypoints, marcher.distance, scratch);
+    marcher.x = scratch.x;
+    marcher.z = scratch.z;
+    marcher.facing = scratch.facing + Math.PI;
+  }
+}
+
 function clearWave(state: MatchState): void {
   state.wavesCleared += 1;
   state.waveIndex += 1;
@@ -499,6 +658,9 @@ export function stepMatch(state: MatchState, dt: number): void {
   state.time += step;
   state.shotCount = 0;
   state.swordCooldown = Math.max(0, state.swordCooldown - step);
+  kickBall(state.ball, state.heroX, state.heroZ);
+  stepBall(state.ball, step, 0.7, state.cols * state.tile - 0.7, 0.7, state.rows * state.tile - 0.7);
+  stepMarchers(state, step);
   if (state.phase !== 'combat') return;
   spawn(state, step);
   if (state.phase !== 'combat') return;
@@ -539,20 +701,72 @@ export function faceHero(state: MatchState, x: number, z: number): void {
   state.heroFacing = Math.atan2(x - state.heroX, z - state.heroZ);
 }
 
-/** Returns how many zombies the swing hit. -1 means the sword is still cooling down. */
-export function swingSword(state: MatchState): number {
+function recordHeroShot(state: MatchState, tx: number, tz: number): void {
+  if (state.shotCount >= state.shots.length) return;
+  const shot = state.shots[state.shotCount]!;
+  shot.x = state.heroX;
+  shot.z = state.heroZ;
+  shot.tx = tx;
+  shot.tz = tz;
+  shot.style = 'bullet';
+  shot.mutation = 'normal';
+  state.shotCount += 1;
+}
+
+/** Returns how many zombies the attack hit. -1 means the weapon is still cooling down. */
+export function strikeHero(state: MatchState, weaponId: WeaponId, level: number): number {
   if (state.phase === 'victory' || state.phase === 'defeat') return -1;
   if (state.swordCooldown > 0) return -1;
-  state.swordCooldown = TD.SWORD_COOLDOWN;
-  const range2 = TD.SWORD_RANGE * TD.SWORD_RANGE;
-  let hits = 0;
+  const weapon = weaponById(weaponId);
+  const power = weaponPower(Math.max(1, level));
+  state.swordCooldown = weapon.cooldown;
+  const range2 = weapon.range * weapon.range;
+  if (weapon.kind === 'hole') {
+    let hits = 0;
+    for (const zombie of state.zombies) {
+      if (!zombie.alive) continue;
+      const dx = zombie.x - state.heroX;
+      const dz = zombie.z - state.heroZ;
+      if (dx * dx + dz * dz > range2) continue;
+      hurt(state, zombie, zombie.hp);
+      hits += 1;
+    }
+    return hits;
+  }
+  if (weapon.kind === 'melee') {
+    let hits = 0;
+    for (const zombie of state.zombies) {
+      if (!zombie.alive) continue;
+      const dx = zombie.x - state.heroX;
+      const dz = zombie.z - state.heroZ;
+      if (dx * dx + dz * dz > range2) continue;
+      hurt(state, zombie, weapon.damage * power);
+      hits += 1;
+    }
+    return hits;
+  }
+  const targets: Zombie[] = [];
   for (const zombie of state.zombies) {
     if (!zombie.alive) continue;
     const dx = zombie.x - state.heroX;
     const dz = zombie.z - state.heroZ;
     if (dx * dx + dz * dz > range2) continue;
-    hurt(state, zombie, TD.SWORD_DAMAGE);
-    hits += 1;
+    targets.push(zombie);
   }
-  return hits;
+  targets.sort((a, b) => {
+    const da = (a.x - state.heroX) ** 2 + (a.z - state.heroZ) ** 2;
+    const db = (b.x - state.heroX) ** 2 + (b.z - state.heroZ) ** 2;
+    return da - db;
+  });
+  const count = Math.min(weapon.pellets, targets.length);
+  for (let i = 0; i < count; i += 1) {
+    const target = targets[i]!;
+    hurt(state, target, weapon.damage * power);
+    recordHeroShot(state, target.x, target.z);
+  }
+  return count;
+}
+
+export function swingSword(state: MatchState): number {
+  return strikeHero(state, 'sword', 1);
 }

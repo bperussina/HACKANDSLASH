@@ -50,6 +50,15 @@ export class Sfx {
     this.tone(420, 0.08, 'square', 0.03, 0.02);
   }
 
+  kick(): void {
+    this.tone(240, 0.06, 'sine', 0.04);
+  }
+
+  buy(): void {
+    this.tone(520, 0.08, 'triangle', 0.04);
+    this.tone(740, 0.1, 'triangle', 0.035, 0.07);
+  }
+
   emote(): void {
     this.tone(660, 0.07, 'triangle', 0.04);
     this.tone(880, 0.09, 'triangle', 0.03, 0.06);

@@ -1,4 +1,5 @@
 import type { MapId } from './maps.ts';
+import type { WeaponId } from './weapons.ts';
 
 export const EMOTES = ['wave', 'dance', 'laugh', 'flex', 'cheer'] as const;
 export type EmoteId = (typeof EMOTES)[number];
@@ -35,7 +36,12 @@ export type TdCommand =
   | { type: 'exit' }
   | { type: 'mute' }
   | { type: 'slash' }
-  | { type: 'emote'; id: EmoteId };
+  | { type: 'emote'; id: EmoteId }
+  | { type: 'armory' }
+  | { type: 'cash-roll' }
+  | { type: 'upgrade' }
+  | { type: 'buy'; id: WeaponId }
+  | { type: 'equip'; id: WeaponId };
 
 export interface TdFrame {
   moveX: number;

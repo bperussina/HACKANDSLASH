@@ -1,6 +1,7 @@
 import { TD } from '../core/Constants.ts';
 import { CATALOG, MUTATION_LABEL, paintHex, type Look, type Mutation } from './catalog.ts';
 import { EMOTES, isEmote, type EmoteId, type TdCommand } from './input.ts';
+import { isWeaponId, type WeaponId } from './weapons.ts';
 import { MAPS, MAP_ORDER, plannedWaves, type MapId } from './maps.ts';
 
 export function money(value: number): string {
@@ -18,7 +19,11 @@ export interface TrayCard {
 }
 
 export interface HudModel {
-  screen: 'yard' | 'truck' | 'codex' | 'reveal' | 'match' | 'result';
+  screen: 'yard' | 'truck' | 'codex' | 'reveal' | 'match' | 'result' | 'armory';
+  weaponName: string;
+  shop: ShopRow[];
+  shopStamp: string;
+  upgrade: { name: string; level: number; cost: number; maxed: boolean } | null;
   bank: number;
   pityGold: number;
   pityGalaxy: number;
@@ -55,6 +60,17 @@ export interface HudModel {
 
 const PAGE = 20;
 
+export interface ShopRow {
+  id: WeaponId;
+  name: string;
+  blurb: string;
+  owned: boolean;
+  level: number;
+  cost: number;
+  equipped: boolean;
+  maxed: boolean;
+}
+
 export class TdHud {
   readonly root: HTMLElement;
   private readonly toastEl: HTMLElement;
@@ -82,6 +98,10 @@ export class TdHud {
   private toastUntil = 0;
   private codexKey = '';
   private trayKey = '';
+  private shopKey = '';
+  private readonly shopEl: HTMLElement;
+  private readonly heldEl: HTMLElement;
+  private readonly upgradeBtn: HTMLButtonElement;
 
   constructor(private readonly push: (command: TdCommand) => void) {
     this.root = document.createElement('div');
@@ -99,6 +119,7 @@ export class TdHud {
           </div>
           <div class="td-actions">
             <button type="button" data-act="roll">Roll · $100</button>
+            <button type="button" data-act="armory">Weapons</button>
             <button type="button" data-act="truck">Get in the truck</button>
             <button type="button" class="ghost" data-act="codex">All 2,000</button>
             <button type="button" class="ghost" data-act="exit">Exit</button>
@@ -116,6 +137,14 @@ export class TdHud {
           <button type="button" class="ghost" data-act="yard">Back</button>
           <button type="button" class="go" data-act="depart">Hop in</button>
         </div>
+      </section>
+      <section class="td-panel td-armory" data-screen="armory" hidden>
+        <p class="td-kicker">Weapon shop</p>
+        <h2>Better weapons</h2>
+        <p>Every buy makes the next one cost more. Roll cash, or buy a gun.</p>
+        <button type="button" data-act="cash-roll">Roll cash · $80</button>
+        <div class="td-shop" data-ref="shop"></div>
+        <button type="button" class="ghost" data-act="yard">Back</button>
       </section>
       <section class="td-panel td-codex" data-screen="codex" hidden>
         <div class="td-codex-head">
@@ -148,6 +177,7 @@ export class TdHud {
           <div class="td-panel">
             <p class="td-kicker">You</p>
             <p class="td-stat">You can't die</p>
+            <p class="td-stat" data-ref="held">Sword</p>
             <p class="td-stat" data-ref="wave"></p>
             <p class="td-stat" data-ref="status"></p>
           </div>
@@ -157,6 +187,7 @@ export class TdHud {
             <p class="td-stat">Bank <b data-ref="match-bank">$0</b></p>
           </div>
           <div class="td-fight">
+            <button type="button" class="ghost" data-act="upgrade" data-ref="upgrade" hidden>Upgrade</button>
             <button type="button" class="td-slash" data-act="slash">Slash</button>
             <button type="button" class="go td-send" data-act="send" data-ref="send">Send wave</button>
           </div>
@@ -225,6 +256,9 @@ export class TdHud {
     this.resultEl = this.root.querySelector('[data-screen="result"]') as HTMLElement;
     this.resultTitle = this.ref('result-title');
     this.resultDetail = this.ref('result-detail');
+    this.shopEl = this.ref('shop');
+    this.heldEl = this.ref('held');
+    this.upgradeBtn = this.ref('upgrade') as HTMLButtonElement;
     this.bossEl = this.ref('boss');
     this.bossNameEl = this.ref('boss-name');
     this.bossFill = this.ref('boss-fill');
@@ -277,6 +311,7 @@ export class TdHud {
     const yard = model.screen === 'yard' || model.screen === 'reveal' || model.screen === 'codex';
     this.screen('yard', yard);
     this.screen('truck', model.screen === 'truck');
+    this.screen('armory', model.screen === 'armory');
     this.screen('codex', model.screen === 'codex');
     this.screen('reveal', model.screen === 'reveal');
     this.screen('match', model.screen === 'match' || model.screen === 'result');
@@ -296,12 +331,50 @@ export class TdHud {
       endless.textContent = `${MAPS.endless.difficulty} · Best wave ${model.bestEndless} · ${MAPS.endless.blurb}`;
     }
     if (model.screen === 'codex') this.paintCodex(model);
+    if (model.screen === 'armory') this.paintShop(model);
     if (model.reveal && model.screen === 'reveal') this.paintReveal(model);
     if (model.match && (model.screen === 'match' || model.screen === 'result')) this.paintMatch(model);
     if (model.result && model.screen === 'result') {
       this.resultTitle.textContent = model.result.title;
       this.resultDetail.textContent = model.result.detail;
     }
+  }
+
+  private paintShop(model: HudModel): void {
+    if (this.shopKey === model.shopStamp) return;
+    this.shopKey = model.shopStamp;
+    const frag = document.createDocumentFragment();
+    for (const row of model.shop) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = row.equipped ? 'is-on' : 'ghost';
+      const name = document.createElement('strong');
+      name.textContent = row.owned ? `${row.name} · Lv ${row.level}` : row.name;
+      const meta = document.createElement('small');
+      if (!row.owned) meta.textContent = `${row.blurb} · ${money(row.cost)}`;
+      else if (row.maxed) meta.textContent = `${row.blurb} · Maxed`;
+      else meta.textContent = `${row.blurb} · Upgrade ${money(row.cost)}`;
+      button.append(name, meta);
+      if (!row.owned || !row.maxed) {
+        button.dataset.act = 'buy';
+        button.dataset.weapon = row.id;
+      } else {
+        button.dataset.act = 'equip';
+        button.dataset.weapon = row.id;
+      }
+      if (row.owned && !row.equipped) {
+        const equip = document.createElement('button');
+        equip.type = 'button';
+        equip.className = 'ghost';
+        equip.dataset.act = 'equip';
+        equip.dataset.weapon = row.id;
+        equip.textContent = 'Equip';
+        frag.append(button, equip);
+        continue;
+      }
+      frag.append(button);
+    }
+    this.shopEl.replaceChildren(frag);
   }
 
   private paintReveal(model: HudModel): void {
@@ -326,6 +399,11 @@ export class TdHud {
       const ratio = boss.max > 0 ? boss.hp / boss.max : 0;
       this.bossFill.style.transform = `scaleX(${Math.max(0.04, ratio)})`;
     }
+    this.heldEl.textContent = model.weaponName;
+    const upgrade = model.upgrade;
+    this.upgradeBtn.hidden = !upgrade;
+    if (upgrade) this.upgradeBtn.textContent = upgrade.maxed ? `${upgrade.name} is max` : `Upgrade ${upgrade.name} · ${money(upgrade.cost)}`;
+    this.upgradeBtn.disabled = !upgrade || upgrade.maxed;
     this.waveEl.textContent = match.waveLabel;
     this.statusEl.textContent = match.status;
     this.cashEl.textContent = money(match.cash);
@@ -419,6 +497,12 @@ export class TdHud {
     if (!target) return;
     const act = target.dataset.act;
     if (act === 'roll') this.push({ type: 'roll' });
+    else if (act === 'armory') this.push({ type: 'armory' });
+    else if (act === 'cash-roll') this.push({ type: 'cash-roll' });
+    else if (act === 'upgrade') this.push({ type: 'upgrade' });
+    else if ((act === 'buy' || act === 'equip') && isWeaponId(target.dataset.weapon)) {
+      this.push({ type: act, id: target.dataset.weapon });
+    }
     else if (act === 'truck') this.push({ type: 'truck' });
     else if (act === 'codex') this.push({ type: 'codex' });
     else if (act === 'exit') this.push({ type: 'exit' });

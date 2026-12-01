@@ -2,6 +2,8 @@ import { TD } from '../core/Constants.ts';
 
 export type Mutation = 'normal' | 'gold' | 'galaxy';
 export type AttackStyle = 'bullet' | 'splash' | 'slow' | 'pierce' | 'burn' | 'chain';
+export type Placement = 'grass' | 'anywhere';
+export type Rarity = 'common' | 'epic' | 'legendary';
 
 export interface Look {
   body: number;
@@ -28,6 +30,9 @@ export interface UnitDef {
   splash: number;
   slow: number;
   look: Look;
+  placement: Placement;
+  flight: boolean;
+  rarity: Rarity;
 }
 
 interface Role {
@@ -152,12 +157,57 @@ function makeUnit(id: number): UnitDef {
     splash: role.splash,
     slow: role.slow,
     look: lookFromId(id),
+    placement: 'grass',
+    flight: false,
+    rarity: 'common',
   };
 }
+
+export const HELICOPTER_ID = 2000;
+export const PLANE_ID = 2001;
+
+export const SPECIALS: readonly UnitDef[] = [
+  {
+    id: HELICOPTER_ID,
+    name: 'Sky Hook',
+    role: 'helicopter',
+    roleLabel: 'Epic Helicopter',
+    style: 'bullet',
+    damage: 16,
+    range: 8.8,
+    fireRate: 3.4,
+    deployCost: 180,
+    splash: 0,
+    slow: 0,
+    look: lookFromId(3),
+    placement: 'anywhere',
+    flight: true,
+    rarity: 'epic',
+  },
+  {
+    id: PLANE_ID,
+    name: 'Sunliner',
+    role: 'plane',
+    roleLabel: 'Legendary Plane',
+    style: 'splash',
+    damage: 30,
+    range: 11.5,
+    fireRate: 1.05,
+    deployCost: 280,
+    splash: 2.5,
+    slow: 0,
+    look: lookFromId(8),
+    placement: 'anywhere',
+    flight: true,
+    rarity: 'legendary',
+  },
+];
 
 export const CATALOG: readonly UnitDef[] = Array.from({ length: TD.UNIT_COUNT }, (_, id) => makeUnit(id));
 
 export function unitById(id: number): UnitDef {
+  if (id === HELICOPTER_ID) return SPECIALS[0]!;
+  if (id === PLANE_ID) return SPECIALS[1]!;
   const unit = CATALOG[id];
   if (!unit) throw new Error(`Unknown fighter ${id}`);
   return unit;

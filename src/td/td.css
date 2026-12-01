@@ -439,6 +439,34 @@
   transform-origin: left center;
 }
 
+.td-armory {
+  left: 16px;
+  top: 16px;
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+
+.td-shop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.td-shop button {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.td-shop small {
+  font-weight: 600;
+  opacity: 0.85;
+}
+
 .td-emotes {
   display: flex;
   flex-wrap: wrap;
