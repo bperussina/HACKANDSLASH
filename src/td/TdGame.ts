@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { DELTA_CAP, FIXED_DT, MAX_SUBSTEPS, PIXEL_RATIO_CAP, TD } from '../core/Constants.ts';
 import { Sfx } from './audio.ts';
-import { lookFromId, unitById, type Mutation, type UnitDef } from './catalog.ts';
+import { kickBall, stepBall, type Ball } from './ball.ts';
+import { lookFromId, PLANE_ID, unitById, type Mutation, type UnitDef } from './catalog.ts';
 import { TdInput, type EmoteId, type TdCommand, type TdFrame } from './input.ts';
 import { kindLabel, mapById, plannedWaves, type MapId } from './maps.ts';
 import {
@@ -12,16 +13,22 @@ import {
   placeTower,
   sendWave,
   stepMatch,
-  swingSword,
+  strikeHero,
+  upgradeCost,
+  upgradeUnit,
   type MatchState,
   type PlaceError,
 } from './match.ts';
 import {
+  buildAircraft,
+  buildArmory,
   buildBattlefield,
+  buildBeachBall,
   buildBooth,
   buildFigure,
+  buildHeldWeapon,
+  buildPalm,
   buildPedestal,
-  buildTree,
   buildTruck,
   createBolts,
   disposeFigureAssets,
@@ -39,17 +46,20 @@ import {
   loadProfile,
   runPayout,
   saveProfile,
+  tryBuyWeapon,
+  tryCashRoll,
   tryRoll,
   type OwnedUnit,
   type Profile,
 } from './profile.ts';
-import { money, TdHud, type HudModel, type TrayCard } from './ui.ts';
+import { money, TdHud, type HudModel, type ShopRow, type TrayCard } from './ui.ts';
+import { weaponById, weaponCost, WEAPONS, type WeaponId } from './weapons.ts';
 import './td.css';
 
 const PLACE_COPY: Record<PlaceError, string> = {
   closed: 'The fight is over.',
   bounds: 'That spot is off the map.',
-  road: 'Put fighters on the grass, not the road.',
+  road: 'The road is for marchers and flying fighters.',
   occupied: 'Someone is already standing there.',
   cash: 'Not enough match money.',
   missing: 'Pick a fighter first.',
@@ -97,6 +107,7 @@ export class TdGame {
   private banked = false;
   private bailed = false;
   private selected: string | null = null;
+  private selectedUnit: string | null = null;
   private hero: THREE.Group | null = null;
   private sword: THREE.Object3D | null = null;
   private swingLeft = 0;
@@ -114,6 +125,12 @@ export class TdGame {
   private bolts: BoltView | null = null;
   private truck!: ReturnType<typeof buildTruck>;
   private booth!: THREE.Group;
+  private armory!: THREE.Group;
+  private yardBallMesh!: THREE.Mesh;
+  private matchBall: THREE.Mesh | null = null;
+  private hole: THREE.Mesh | null = null;
+  private holeTime = 0;
+  private readonly yardBall: Ball = { x: 3.4, z: 1.4, vx: 0, vz: 0 };
   private pedestal!: THREE.Group;
   private player!: THREE.Group;
   private preview: THREE.Group | null = null;
@@ -176,7 +193,7 @@ export class TdGame {
   private buildYard(): void {
     const ground = new THREE.Mesh(
       new THREE.BoxGeometry(40, 0.4, 40),
-      new THREE.MeshLambertMaterial({ color: 0x67a84a }),
+      new THREE.MeshLambertMaterial({ color: 0xf0d7a0 }),
     );
     ground.position.y = -0.2;
     const lot = new THREE.Mesh(
@@ -188,11 +205,17 @@ export class TdGame {
     this.truck.group.position.set(0, 0, -4);
     this.booth = buildBooth();
     this.booth.position.set(-9, 0, 5);
+    this.armory = buildArmory();
+    this.armory.position.set(9, 0, 5);
     this.pedestal = buildPedestal();
     this.pedestal.position.set(7.5, 0, 4);
     this.player = buildFigure(lookFromId(12), 'normal');
     this.player.position.set(this.playerPos.x, 0, this.playerPos.z);
-    this.yard.add(ground, lot, this.truck.group, this.booth, this.pedestal, this.player);
+    this.yardBallMesh = buildBeachBall();
+    this.yardBallMesh.position.set(this.yardBall.x, 0.55, this.yardBall.z);
+    const water = new THREE.Mesh(new THREE.BoxGeometry(42, 0.3, 8), new THREE.MeshLambertMaterial({ color: 0x3ec6ff }));
+    water.position.set(0, -0.35, -18);
+    this.yard.add(ground, water, lot, this.truck.group, this.booth, this.armory, this.pedestal, this.player, this.yardBallMesh);
     for (let i = 0; i < 4; i += 1) {
       const mesh = buildFigure(lookFromId(40 + i * 80), 'normal');
       mesh.scale.multiplyScalar(0.62);
@@ -204,7 +227,7 @@ export class TdGame {
       [-14, -12], [14, -10], [-15, 8], [15, 10], [-8, -14], [10, -13], [16, 0], [-16, 2],
     ];
     for (const [x, z] of spots) {
-      const tree = buildTree();
+      const tree = buildPalm();
       tree.position.set(x, 0, z);
       tree.scale.setScalar(0.8 + ((x + z) & 3) * 0.15);
       this.yard.add(tree);
@@ -225,6 +248,7 @@ export class TdGame {
     if (this.preview) this.preview.rotation.y += delta * 0.7;
     tickMaterials(this.clock);
     if (this.field && this.match) syncZombies(this.field, this.match.zombies, this.clock);
+    this.syncField(delta);
     if (this.bolts) this.bolts.update(delta);
     this.door(delta);
     this.player.position.set(this.playerPos.x, 0, this.playerPos.z);
@@ -261,6 +285,11 @@ export class TdGame {
       return;
     }
     if (command.type === 'roll') this.roll();
+    else if (command.type === 'armory') this.openArmory();
+    else if (command.type === 'cash-roll') this.cashRoll();
+    else if (command.type === 'buy') this.buyWeapon(command.id);
+    else if (command.type === 'equip') this.equipWeapon(command.id);
+    else if (command.type === 'upgrade') this.upgradeSelected();
     else if (command.type === 'truck') this.enterTruck();
     else if (command.type === 'yard') this.toYard();
     else if (command.type === 'codex') {
@@ -351,11 +380,13 @@ export class TdGame {
     this.ndc.set(this.input.pointer.x, this.input.pointer.y);
     this.raycaster.setFromCamera(this.ndc, this.camera);
     if (this.raycaster.ray.intersectPlane(this.ground, this.aim)) faceHero(this.match, this.aim.x, this.aim.z);
-    const hits = swingSword(this.match);
+    const level = this.profile.weaponLevels[this.profile.equipped] ?? 1;
+    const hits = strikeHero(this.match, this.profile.equipped, level);
     if (hits < 0) return;
     this.swingLeft = 0.28;
     this.audio.slash();
-    if (hits > 0) this.hud.toast(hits === 1 ? 'Cut!' : `Cut ${hits}!`);
+    if (this.profile.equipped === 'blackhole' && hits > 0) this.holeTime = 0.45;
+    if (hits > 0) this.hud.toast(this.profile.equipped === 'blackhole' ? 'Gone!' : hits === 1 ? 'Cut!' : `Cut ${hits}!`);
   }
 
   private playEmote(id: EmoteId): void {
@@ -418,7 +449,7 @@ export class TdGame {
   }
 
   private onPause(): void {
-    if (this.screen === 'truck' || this.screen === 'codex' || this.screen === 'reveal') {
+    if (this.screen === 'truck' || this.screen === 'codex' || this.screen === 'reveal' || this.screen === 'armory') {
       this.screen = 'yard';
       return;
     }
@@ -436,15 +467,17 @@ export class TdGame {
   private interact(): void {
     if (dist(this.playerPos.x, this.playerPos.z, 0, -2.2) < 3.4) this.enterTruck();
     else if (dist(this.playerPos.x, this.playerPos.z, -9, 5) < 2.8) this.roll();
+    else if (dist(this.playerPos.x, this.playerPos.z, 9, 5) < 2.8) this.openArmory();
   }
 
   private pickYard(): void {
     this.ndc.set(this.input.pointer.x, this.input.pointer.y);
     this.raycaster.setFromCamera(this.ndc, this.camera);
-    const hits = this.raycaster.intersectObjects([this.truck.group, this.booth], true);
+    const hits = this.raycaster.intersectObjects([this.truck.group, this.booth, this.armory], true);
     const kind = kindOf(hits[0]?.object ?? null);
     if (kind === 'truck') this.enterTruck();
     if (kind === 'booth') this.roll();
+    if (kind === 'armory') this.openArmory();
   }
 
   private pickTile(): void {
@@ -455,32 +488,43 @@ export class TdGame {
     if (!hit) return;
     const tileX = Math.floor(this.aim.x / this.match.tile);
     const tileZ = Math.floor(this.aim.z / this.match.tile);
+    const placedHit = this.raycaster.intersectObjects(this.field.group.children, true);
+    const placedUid = placedHit.map((hit) => this.uidOf(hit.object)).find((uid) => uid) ?? null;
+    if (!this.selected && placedUid) {
+      this.selectedUnit = placedUid;
+      this.audio.click();
+      return;
+    }
     if (!this.selected) {
       faceHero(this.match, this.aim.x, this.aim.z);
       this.trySlash();
       return;
     }
     const owned = this.profile.owned.find((unit) => unit.uid === this.selected);
+    if (!owned) return;
     const error = placeTower(this.match, owned, tileX, tileZ);
     if (error) {
       this.hud.toast(PLACE_COPY[error]);
       this.audio.deny();
       return;
     }
-    const tower = this.match.towers[this.match.towers.length - 1];
-    if (!tower) return;
-    const mesh = buildFigure(unitById(tower.defId).look, tower.mutation);
-    mesh.position.set(tower.x, 0, tower.z);
-    this.field.group.add(mesh);
-    this.towerMeshes.set(tower.uid, mesh);
+    const marcher = this.match.marchers.find((entry) => entry.uid === owned.uid);
+    const tower = this.match.towers.find((entry) => entry.uid === owned.uid);
+    const subject = marcher ?? tower;
+    if (!subject) return;
+    this.attachUnit(subject.uid, subject.defId, subject.mutation, subject.level, 'flight' in subject && subject.flight);
     this.selected = null;
     this.warnedEmpty = false;
     this.audio.place();
   }
 
   private simulate(sample: TdFrame, delta: number): void {
-    const walking = this.screen === 'yard' || this.screen === 'reveal' || this.screen === 'codex';
-    if (walking && !this.departing) this.movePlayer(sample, delta);
+    const walking = this.screen === 'yard' || this.screen === 'reveal' || this.screen === 'codex' || this.screen === 'armory';
+    if (walking && !this.departing) {
+      this.movePlayer(sample, delta);
+      if (kickBall(this.yardBall, this.playerPos.x, this.playerPos.z)) this.audio.kick();
+      stepBall(this.yardBall, delta, -16, 16, -16, 16);
+    }
     if (this.departing) {
       this.departT += delta;
       if (this.departT >= 0.95) {
@@ -535,25 +579,20 @@ export class TdGame {
     this.field.group.add(this.bolts.group);
     this.hero = buildFigure(lookFromId(12), 'normal');
     this.hero.scale.setScalar(1.7);
-    const blade = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 0.08, 1.7),
-      new THREE.MeshStandardMaterial({
-        color: 0xf7fbff,
-        metalness: 0.72,
-        roughness: 0.18,
-        emissive: 0x9ecfff,
-        emissiveIntensity: 0.35,
-      }),
-    );
-    blade.position.set(0.58, 1.2, 0.62);
-    blade.userData.ownMat = true;
-    this.hero.add(blade);
-    this.sword = blade;
+    this.holdWeapon();
     this.hero.position.set(this.match.heroX, 0, this.match.heroZ);
     this.field.group.add(this.hero);
+    this.matchBall = buildBeachBall();
+    this.matchBall.position.set(this.match.ball.x, 0.55, this.match.ball.z);
+    this.field.group.add(this.matchBall);
+    this.hole = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 12), new THREE.MeshBasicMaterial({ color: 0x120814 }));
+    this.hole.visible = false;
+    this.hole.userData.ownMat = true;
+    this.field.group.add(this.hole);
     this.scene.add(this.field.group);
     this.yard.visible = false;
     this.selected = null;
+    this.selectedUnit = null;
     this.paused = false;
     this.banked = false;
     this.bailed = false;
@@ -596,8 +635,182 @@ export class TdGame {
     this.towerMeshes.clear();
     this.hero = null;
     this.sword = null;
+    this.matchBall = null;
+    this.hole = null;
+    this.holeTime = 0;
     this.swingLeft = 0;
+    this.selectedUnit = null;
     this.yard.visible = true;
+  }
+
+  private openArmory(): void {
+    if (this.screen === 'match' || this.screen === 'result' || this.departing) return;
+    this.screen = 'armory';
+    this.audio.click();
+  }
+
+  private cashRoll(): void {
+    if (this.screen !== 'armory') return;
+    const outcome = tryCashRoll(this.profile, Math.random);
+    if (!outcome.ok) {
+      this.hud.toast(`You need ${money(TD.CASH_ROLL)}.`);
+      this.audio.deny();
+      return;
+    }
+    this.profile = outcome.profile;
+    saveProfile(this.profile);
+    this.hud.toast(outcome.payout >= TD.CASH_ROLL ? `Cash roll paid ${money(outcome.payout)}.` : `Cash roll paid ${money(outcome.payout)}.`);
+    this.audio.buy();
+  }
+
+  private buyWeapon(id: WeaponId): void {
+    if (this.screen === 'match' || this.screen === 'result') return;
+    const outcome = tryBuyWeapon(this.profile, id);
+    if (!outcome.ok) {
+      this.hud.toast(outcome.reason === 'broke' ? 'Not enough money.' : outcome.reason === 'max' ? 'That weapon is maxed.' : 'You already have the sword.');
+      this.audio.deny();
+      return;
+    }
+    this.profile = outcome.profile;
+    saveProfile(this.profile);
+    this.holdWeapon();
+    this.hud.toast(`${weaponById(id).name} is level ${outcome.level}.`);
+    this.audio.buy();
+  }
+
+  private equipWeapon(id: WeaponId): void {
+    if (!this.profile.weapons.includes(id)) return;
+    this.profile = { ...this.profile, equipped: id };
+    saveProfile(this.profile);
+    this.holdWeapon();
+    this.audio.click();
+  }
+
+  private upgradeSelected(): void {
+    if (!this.match || !this.selectedUnit || this.screen !== 'match') return;
+    const error = upgradeUnit(this.match, this.selectedUnit);
+    if (error === 'cash') {
+      this.hud.toast('Not enough match money.');
+      this.audio.deny();
+      return;
+    }
+    if (error === 'max') {
+      this.hud.toast('That fighter is maxed.');
+      return;
+    }
+    if (error) return;
+    const uid = this.selectedUnit;
+    const tower = this.match.towers.find((entry) => entry.uid === uid);
+    const marcher = this.match.marchers.find((entry) => entry.uid === uid);
+    const subject = tower ?? marcher;
+    if (!subject) return;
+    this.towerMeshes.get(uid)?.removeFromParent();
+    this.attachUnit(uid, subject.defId, subject.mutation, subject.level, Boolean(tower?.flight));
+    this.audio.buy();
+    this.hud.toast(`${subject.name} is level ${subject.level}.`);
+  }
+
+  private attachUnit(uid: string, defId: number, mutation: Mutation, level: number, flight: boolean): void {
+    if (!this.match || !this.field) return;
+    const def = unitById(defId);
+    const mesh = flight ? buildAircraft(def.role === 'plane' ? 'plane' : 'helicopter', level, mutation) : buildFigure(def.look, mutation, level);
+    mesh.userData.uid = uid;
+    mesh.userData.kind = 'placed';
+    const marcher = this.match.marchers.find((entry) => entry.uid === uid);
+    const tower = this.match.towers.find((entry) => entry.uid === uid);
+    if (marcher) mesh.position.set(marcher.x, 0, marcher.z);
+    else if (tower) mesh.position.set(tower.x, flight ? 2.3 : 0, tower.z);
+    this.field.group.add(mesh);
+    this.towerMeshes.set(uid, mesh);
+  }
+
+  private holdWeapon(): void {
+    if (!this.hero) return;
+    const previous = this.hero.getObjectByName('held');
+    if (previous) {
+      this.hero.remove(previous);
+      previous.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (mesh.geometry && !isSharedGeo(mesh.geometry)) mesh.geometry.dispose();
+      });
+    }
+    const held = buildHeldWeapon(this.profile.equipped);
+    this.hero.add(held);
+    this.sword = held;
+  }
+
+  private uidOf(object: THREE.Object3D | null): string | null {
+    let current = object;
+    while (current) {
+      if (typeof current.userData.uid === 'string') return current.userData.uid;
+      current = current.parent;
+    }
+    return null;
+  }
+
+  private shopRows(): ShopRow[] {
+    return WEAPONS.map((weapon) => {
+      const level = this.profile.weaponLevels[weapon.id] ?? 0;
+      const owned = this.profile.weapons.includes(weapon.id);
+      return {
+        id: weapon.id,
+        name: weapon.name,
+        blurb: weapon.blurb,
+        owned,
+        level,
+        cost: weaponCost(weapon.id, this.profile.weaponBuys, level),
+        equipped: this.profile.equipped === weapon.id,
+        maxed: weapon.baseCost === 0 || level >= 3,
+      };
+    });
+  }
+
+  private upgradeCard(): HudModel['upgrade'] {
+    if (!this.match || !this.selectedUnit) return null;
+    const tower = this.match.towers.find((entry) => entry.uid === this.selectedUnit);
+    const marcher = this.match.marchers.find((entry) => entry.uid === this.selectedUnit);
+    const subject = tower ?? marcher;
+    if (!subject) return null;
+    return {
+      name: subject.name,
+      level: subject.level,
+      cost: upgradeCost(subject.level),
+      maxed: subject.level >= 3,
+    };
+  }
+
+  private syncField(delta: number): void {
+    this.yardBallMesh.position.set(this.yardBall.x, 0.55, this.yardBall.z);
+    this.yardBallMesh.rotation.z += this.yardBall.vx * delta;
+    this.yardBallMesh.rotation.x += this.yardBall.vz * delta;
+    if (!this.match) return;
+    if (this.matchBall) {
+      this.matchBall.position.set(this.match.ball.x, 0.55, this.match.ball.z);
+      this.matchBall.rotation.z += this.match.ball.vx * delta;
+    }
+    for (const marcher of this.match.marchers) {
+      const mesh = this.towerMeshes.get(marcher.uid);
+      if (!mesh) continue;
+      mesh.visible = marcher.respawn <= 0;
+      mesh.position.set(marcher.x, 0, marcher.z);
+      mesh.rotation.y = marcher.facing;
+    }
+    for (const tower of this.match.towers) {
+      if (!tower.flight) continue;
+      const mesh = this.towerMeshes.get(tower.uid);
+      if (!mesh) continue;
+      mesh.position.y = 2.3 + Math.sin(this.clock * 2.4 + tower.x) * 0.12;
+      const rotor = mesh.getObjectByName('rotor');
+      if (rotor) rotor.rotation.y = this.clock * (tower.defId === PLANE_ID ? 22 : 14);
+    }
+    if (this.hole) {
+      this.holeTime = Math.max(0, this.holeTime - delta);
+      this.hole.visible = this.holeTime > 0;
+      if (this.holeTime > 0) {
+        this.hole.position.set(this.match.heroX, 1.2, this.match.heroZ);
+        this.hole.scale.setScalar(0.4 + (0.45 - this.holeTime) * 6);
+      }
+    }
   }
 
   private showFigure(def: UnitDef, mutation: Mutation): void {
@@ -699,6 +912,7 @@ export class TdGame {
     if (this.screen === 'yard') {
       if (dist(this.playerPos.x, this.playerPos.z, 0, -2.2) < 3.4) this.prompt = 'E  ·  Get in the truck';
       else if (dist(this.playerPos.x, this.playerPos.z, -9, 5) < 2.8) this.prompt = 'E  ·  Roll a fighter';
+      else if (dist(this.playerPos.x, this.playerPos.z, 9, 5) < 2.8) this.prompt = 'E  ·  Weapon shop';
     }
     this.rebuildTray();
     const match = this.match;
@@ -723,6 +937,10 @@ export class TdGame {
       tray: this.tray,
       trayStamp: this.trayStamp,
       selectedUid: this.selected,
+      weaponName: weaponById(this.profile.equipped).name,
+      shop: this.shopRows(),
+      shopStamp: `${this.profile.bank}|${this.profile.weaponBuys}|${this.profile.equipped}|${this.profile.weapons.join(',')}`,
+      upgrade: this.upgradeCard(),
       match: match
         ? {
             cash: match.cash,
@@ -741,7 +959,10 @@ export class TdGame {
   }
 
   private rebuildTray(): void {
-    const placed = new Set(this.match?.towers.map((tower) => tower.uid) ?? []);
+    const placed = new Set([
+      ...(this.match?.towers.map((tower) => tower.uid) ?? []),
+      ...(this.match?.marchers.map((marcher) => marcher.uid) ?? []),
+    ]);
     const cash = this.match?.cash ?? 0;
     const stamp = `${this.ownedStamp}|${[...placed].join()}`;
     if (stamp !== this.trayStamp) {
@@ -793,9 +1014,9 @@ export class TdGame {
   }
 
   private paintYardSky(): void {
-    this.scene.background = new THREE.Color(0x8ecae6);
+    this.scene.background = new THREE.Color(0x79d4ff);
     this.scene.fog = null;
-    this.renderer.setClearColor(0x8ecae6, 1);
+    this.renderer.setClearColor(0x79d4ff, 1);
   }
 
   private onResize = (): void => {
@@ -850,6 +1071,7 @@ function blocked(x: number, z: number): boolean {
     { minX: -1.25, maxX: 1.25, minZ: -6.5, maxZ: -1.9 },
     { minX: -9.9, maxX: -8.1, minZ: 4.2, maxZ: 5.8 },
     { minX: 6.6, maxX: 8.6, minZ: 3.2, maxZ: 4.9 },
+    { minX: 8.1, maxX: 9.9, minZ: 4.2, maxZ: 5.8 },
   ];
   return boxes.some((box) => x > box.minX - radius && x < box.maxX + radius && z > box.minZ - radius && z < box.maxZ + radius);
 }

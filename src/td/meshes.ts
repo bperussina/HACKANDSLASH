@@ -95,7 +95,7 @@ interface Piece {
   rz?: number;
 }
 
-export function buildFigure(look: Look, mutation: Mutation): THREE.Group {
+export function buildFigure(look: Look, mutation: Mutation, level = 1): THREE.Group {
   const group = new THREE.Group();
   const primary = PAINT[look.primary] ?? 0xffffff;
   const accent = PAINT[look.accent] ?? 0x222222;
@@ -122,15 +122,15 @@ export function buildFigure(look: Look, mutation: Mutation): THREE.Group {
   let headY = 1.6;
   switch (look.body) {
     case 1:
-      add(GEO.box, main, 0, 0.95, 0, 1.1, 0.68, 0.55);
-      add(GEO.box, trim, -0.28, 0.38, 0, 0.22, 0.42, 0.22);
-      add(GEO.box, trim, 0.28, 0.38, 0, 0.22, 0.42, 0.22);
+      add(GEO.sphere, main, 0, 0.95, 0, 1.05, 0.72, 0.62);
+      add(GEO.cyl, trim, -0.28, 0.38, 0, 0.22, 0.42, 0.22);
+      add(GEO.cyl, trim, 0.28, 0.38, 0, 0.22, 0.42, 0.22);
       headY = 1.5;
       break;
     case 2:
-      add(GEO.box, main, 0, 1.28, 0, 0.38, 1.2, 0.3);
-      add(GEO.box, trim, -0.12, 0.48, 0, 0.1, 0.7, 0.1);
-      add(GEO.box, trim, 0.12, 0.48, 0, 0.1, 0.7, 0.1);
+      add(GEO.cyl, main, 0, 1.28, 0, 0.42, 1.15, 0.36);
+      add(GEO.cyl, trim, -0.14, 0.48, 0, 0.12, 0.7, 0.12);
+      add(GEO.cyl, trim, 0.14, 0.48, 0, 0.12, 0.7, 0.12);
       headY = 2.05;
       break;
     case 3:
@@ -140,8 +140,8 @@ export function buildFigure(look: Look, mutation: Mutation): THREE.Group {
       headY = 1.62;
       break;
     case 4:
-      add(GEO.box, main, 0, 0.62, 0, 0.78, 0.42, 0.55);
-      add(GEO.box, trim, 0, 1.18, 0, 0.5, 0.48, 0.4);
+      add(GEO.sphere, main, 0, 0.62, 0, 0.82, 0.48, 0.62);
+      add(GEO.cyl, trim, 0, 1.18, 0, 0.48, 0.42, 0.42);
       headY = 1.68;
       break;
     case 5:
@@ -151,11 +151,11 @@ export function buildFigure(look: Look, mutation: Mutation): THREE.Group {
       headY = 1.68;
       break;
     case 6:
-      add(GEO.box, main, 0, 1.05, 0, 0.52, 0.7, 0.36);
-      add(GEO.box, trim, -0.5, 1.22, 0, 0.32, 0.24, 0.32);
-      add(GEO.box, trim, 0.5, 1.22, 0, 0.32, 0.24, 0.32);
-      add(GEO.box, trim, -0.16, 0.42, 0, 0.14, 0.5, 0.14);
-      add(GEO.box, trim, 0.16, 0.42, 0, 0.14, 0.5, 0.14);
+      add(GEO.sphere, main, 0, 1.05, 0, 0.58, 0.62, 0.42);
+      add(GEO.sphere, trim, -0.52, 1.22, 0, 0.28, 0.24, 0.28);
+      add(GEO.sphere, trim, 0.52, 1.22, 0, 0.28, 0.24, 0.28);
+      add(GEO.cyl, trim, -0.16, 0.42, 0, 0.14, 0.5, 0.14);
+      add(GEO.cyl, trim, 0.16, 0.42, 0, 0.14, 0.5, 0.14);
       headY = 1.64;
       break;
     case 7:
@@ -167,27 +167,28 @@ export function buildFigure(look: Look, mutation: Mutation): THREE.Group {
       break;
     case 8: {
       add(GEO.torus, trim, 0, 0.32, 0, 0.78, 0.78, 0.78, Math.PI / 2);
-      add(GEO.box, main, 0, 1.0, 0, 0.62, 0.5, 0.46);
+      add(GEO.sphere, main, 0, 1.0, 0, 0.62, 0.5, 0.5);
       headY = 1.48;
       break;
     }
     case 9:
-      add(GEO.box, main, 0, 1.1, 0, 0.48, 0.9, 0.3);
-      add(GEO.box, trim, 0, 1.05, -0.24, 0.78, 0.95, 0.08);
-      add(GEO.box, trim, -0.14, 0.4, 0, 0.12, 0.55, 0.12);
-      add(GEO.box, trim, 0.14, 0.4, 0, 0.12, 0.55, 0.12);
+      add(GEO.cyl, main, 0, 1.1, 0, 0.46, 0.85, 0.34);
+      add(GEO.cyl, trim, 0, 1.05, -0.28, 0.14, 0.95, 0.14);
+      add(GEO.cyl, trim, -0.14, 0.4, 0, 0.12, 0.55, 0.12);
+      add(GEO.cyl, trim, 0.14, 0.4, 0, 0.12, 0.55, 0.12);
       headY = 1.75;
       break;
     default:
-      add(GEO.box, main, 0, 1.05, 0, 0.58, 0.74, 0.36);
-      add(GEO.box, trim, -0.16, 0.42, 0, 0.15, 0.52, 0.15);
-      add(GEO.box, trim, 0.16, 0.42, 0, 0.15, 0.52, 0.15);
-      add(GEO.box, trim, -0.42, 1.05, 0, 0.12, 0.42, 0.12);
-      headY = 1.62;
+      add(GEO.cyl, main, 0, 1.02, 0, 0.62, 0.78, 0.48);
+      add(GEO.sphere, main, 0, 1.28, 0, 0.58, 0.36, 0.46);
+      add(GEO.cyl, trim, -0.2, 0.4, 0, 0.16, 0.52, 0.16);
+      add(GEO.cyl, trim, 0.2, 0.4, 0, 0.16, 0.52, 0.16);
+      add(GEO.sphere, trim, -0.46, 1.12, 0, 0.2, 0.2, 0.2);
+      headY = 1.68;
       break;
   }
 
-  const heads: THREE.BufferGeometry[] = [GEO.box, GEO.sphere, GEO.box, GEO.cone, GEO.cyl, GEO.oct, GEO.box, GEO.box];
+  const heads: THREE.BufferGeometry[] = [GEO.sphere, GEO.sphere, GEO.cyl, GEO.cone, GEO.cyl, GEO.oct, GEO.sphere, GEO.cyl];
   const headGeo = heads[look.head] ?? GEO.box;
   const headScale: Array<[number, number, number]> = [
     [0.4, 0.38, 0.38],
@@ -263,6 +264,15 @@ export function buildFigure(look: Look, mutation: Mutation): THREE.Group {
   if (mutation !== 'normal') {
     add(GEO.torus, mutation === 'gold' ? goldMat : galaxyMat, 0, 0.08, 0, 0.78, 0.78, 0.78, Math.PI / 2);
   }
+  if (level >= 2) {
+    add(GEO.sphere, trim, -0.46, 1.28, 0, 0.24, 0.2, 0.24);
+    add(GEO.sphere, trim, 0.46, 1.28, 0, 0.24, 0.2, 0.24);
+    add(GEO.cyl, trim, 0, headY + 0.2, 0, 0.5, 0.1, 0.5);
+  }
+  if (level >= 3) {
+    add(GEO.cone, main, 0, headY + 0.52, 0, 0.16, 0.4, 0.16);
+    add(GEO.torus, trim, 0, 0.15, 0, 0.95, 0.95, 0.95, Math.PI / 2);
+  }
 
   for (const piece of pieces) {
     const mesh = new THREE.Mesh(piece.geo, piece.mat);
@@ -272,8 +282,8 @@ export function buildFigure(look: Look, mutation: Mutation): THREE.Group {
     group.add(mesh);
   }
 
-  const bulk = 0.82 + look.bulk * 0.16;
-  group.scale.set(bulk, look.tall, bulk);
+  const bulk = (0.82 + look.bulk * 0.16) * (level >= 3 ? 1.08 : 1);
+  group.scale.set(bulk, look.tall * (level >= 3 ? 1.06 : 1), bulk);
   return group;
 }
 
@@ -385,32 +395,53 @@ function pushBox(pos: number[], nor: number[], w: number, h: number, d: number, 
   }
 }
 
+const ROUND = {
+  sphere: new THREE.SphereGeometry(0.5, 10, 8).toNonIndexed(),
+  cyl: new THREE.CylinderGeometry(0.5, 0.42, 1, 8).toNonIndexed(),
+  cone: new THREE.ConeGeometry(0.5, 1, 8).toNonIndexed(),
+};
+
+function stamp(pos: number[], nor: number[], geo: THREE.BufferGeometry, x: number, y: number, z: number, sx: number, sy: number, sz: number): void {
+  const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz));
+  const normalMatrix = new THREE.Matrix3().getNormalMatrix(matrix);
+  const point = geo.getAttribute('position');
+  const normal = geo.getAttribute('normal');
+  const vertex = new THREE.Vector3();
+  for (let i = 0; i < point.count; i += 1) {
+    vertex.fromBufferAttribute(point, i).applyMatrix4(matrix);
+    pos.push(vertex.x, vertex.y, vertex.z);
+    vertex.fromBufferAttribute(normal, i).applyMatrix3(normalMatrix).normalize();
+    nor.push(vertex.x, vertex.y, vertex.z);
+  }
+}
+
 function zombieGeo(kind: ZombieKind): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
   if (kind === 'boss') {
-    pushBox(pos, nor, 1.7, 1.7, 1.05, 0, 1.25, 0);
-    pushBox(pos, nor, 0.72, 0.58, 0.62, 0, 2.4, 0);
-    pushBox(pos, nor, 0.42, 1.05, 0.42, -1.15, 1.45, 0);
-    pushBox(pos, nor, 0.42, 1.05, 0.42, 1.15, 1.45, 0);
-    pushBox(pos, nor, 0.18, 0.62, 0.18, -0.28, 2.95, 0);
-    pushBox(pos, nor, 0.18, 0.62, 0.18, 0.28, 2.95, 0);
-    pushBox(pos, nor, 0.7, 0.16, 0.22, 0, 2.62, 0);
+    stamp(pos, nor, ROUND.sphere, 0, 1.35, 0, 1.55, 1.35, 1.25);
+    stamp(pos, nor, ROUND.sphere, 0, 2.45, 0, 0.72, 0.62, 0.68);
+    stamp(pos, nor, ROUND.cyl, -1.05, 1.35, 0, 0.36, 1.15, 0.36);
+    stamp(pos, nor, ROUND.cyl, 1.05, 1.35, 0, 0.36, 1.15, 0.36);
+    stamp(pos, nor, ROUND.cone, -0.32, 2.95, 0, 0.22, 0.7, 0.22);
+    stamp(pos, nor, ROUND.cone, 0.32, 2.95, 0, 0.22, 0.7, 0.22);
   } else if (kind === 'brute') {
-    pushBox(pos, nor, 1.15, 1.15, 0.7, 0, 0.95, 0);
-    pushBox(pos, nor, 0.46, 0.4, 0.42, 0, 1.7, 0);
-    pushBox(pos, nor, 0.28, 0.7, 0.28, -0.75, 1.05, 0);
-    pushBox(pos, nor, 0.28, 0.7, 0.28, 0.75, 1.05, 0);
+    stamp(pos, nor, ROUND.sphere, 0, 1.05, 0, 1.15, 1.05, 0.9);
+    stamp(pos, nor, ROUND.sphere, 0, 1.85, 0, 0.48, 0.42, 0.46);
+    stamp(pos, nor, ROUND.cyl, -0.72, 1.05, 0, 0.28, 0.85, 0.28);
+    stamp(pos, nor, ROUND.cyl, 0.72, 1.05, 0, 0.28, 0.85, 0.28);
   } else if (kind === 'runner') {
-    pushBox(pos, nor, 0.42, 0.95, 0.32, 0, 0.85, 0);
-    pushBox(pos, nor, 0.32, 0.32, 0.3, 0, 1.5, 0.08);
-    pushBox(pos, nor, 0.12, 0.55, 0.12, -0.32, 0.95, 0);
-    pushBox(pos, nor, 0.12, 0.55, 0.12, 0.32, 0.95, 0);
+    stamp(pos, nor, ROUND.sphere, 0, 0.95, 0, 0.42, 0.72, 0.36);
+    stamp(pos, nor, ROUND.sphere, 0, 1.55, 0.06, 0.3, 0.28, 0.28);
+    stamp(pos, nor, ROUND.cyl, -0.28, 0.55, 0, 0.1, 0.7, 0.1);
+    stamp(pos, nor, ROUND.cyl, 0.28, 0.55, 0, 0.1, 0.7, 0.1);
   } else {
-    pushBox(pos, nor, 0.62, 0.9, 0.4, 0, 0.85, 0);
-    pushBox(pos, nor, 0.4, 0.36, 0.36, 0, 1.5, 0);
-    pushBox(pos, nor, 0.16, 0.6, 0.16, -0.42, 0.95, 0);
-    pushBox(pos, nor, 0.16, 0.6, 0.16, 0.42, 0.95, 0);
+    stamp(pos, nor, ROUND.sphere, 0, 0.95, 0, 0.62, 0.78, 0.5);
+    stamp(pos, nor, ROUND.sphere, 0, 1.58, 0.04, 0.38, 0.34, 0.36);
+    stamp(pos, nor, ROUND.cyl, -0.28, 0.42, 0, 0.14, 0.62, 0.14);
+    stamp(pos, nor, ROUND.cyl, 0.28, 0.42, 0, 0.14, 0.62, 0.14);
+    stamp(pos, nor, ROUND.cyl, -0.42, 1.05, 0, 0.12, 0.55, 0.12);
+    stamp(pos, nor, ROUND.cyl, 0.42, 1.05, 0, 0.12, 0.55, 0.12);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -438,6 +469,23 @@ export function buildBattlefield(map: MapDef): Battlefield {
   );
   ground.position.set(width / 2, -0.24, depth / 2);
   group.add(ground);
+  const water = new THREE.Mesh(ownGeo(new THREE.BoxGeometry(width + 18, 0.35, 7)), lambert(0x3ec6ff));
+  water.position.set(width / 2, -0.32, -3.2);
+  group.add(water);
+  const palms = [
+    [-1.2, 1.2],
+    [width + 1.2, 2.4],
+    [-1.4, depth - 2],
+    [width + 1.1, depth - 1.5],
+    [width * 0.25, -1.1],
+    [width * 0.72, depth + 1.2],
+  ];
+  for (const [x, z] of palms) {
+    const palm = buildPalm();
+    palm.position.set(x, 0, z);
+    palm.rotation.y = x + z;
+    group.add(palm);
+  }
 
   const roadGeo = ownGeo(new THREE.BoxGeometry(TD.TILE * 0.94, 0.1, TD.TILE * 0.94));
   roadGeo.translate(0, 0.05, 0);
@@ -648,6 +696,239 @@ export function createBolts(): BoltView {
       mats.galaxy.dispose();
     },
   };
+}
+
+export function buildPalm(): THREE.Group {
+  const group = new THREE.Group();
+  const trunk = lambert(0xc9844a);
+  const leaf = lambert(0x2f9a45);
+  let x = 0;
+  for (let i = 0; i < 5; i += 1) {
+    const piece = new THREE.Mesh(GEO.cyl, trunk);
+    piece.scale.set(0.22 - i * 0.02, 0.55, 0.22 - i * 0.02);
+    piece.position.set(x, 0.3 + i * 0.48, 0);
+    piece.rotation.z = -0.18;
+    group.add(piece);
+    x += 0.12;
+  }
+  for (let i = 0; i < 6; i += 1) {
+    const frond = new THREE.Mesh(GEO.cone, leaf);
+    frond.scale.set(0.18, 1.15, 0.42);
+    frond.position.set(x, 2.55, 0);
+    frond.rotation.z = -1.05;
+    frond.rotation.y = (i / 6) * Math.PI * 2;
+    group.add(frond);
+  }
+  const nut = new THREE.Mesh(GEO.sphere, lambert(0x6b4a28));
+  nut.scale.set(0.18, 0.18, 0.18);
+  nut.position.set(x, 2.25, 0.1);
+  group.add(nut);
+  return group;
+}
+
+export function buildBeachBall(): THREE.Mesh {
+  const geo = ownGeo(new THREE.SphereGeometry(0.55, 16, 12));
+  const position = geo.getAttribute('position');
+  const colors = new Float32Array(position.count * 3);
+  const palette = [0xff4d4d, 0xfff15a, 0x4dabff, 0xffffff];
+  for (let i = 0; i < position.count; i += 1) {
+    const stripe = Math.floor(((Math.atan2(position.getX(i), position.getZ(i)) / Math.PI + 1) * 2) % 4);
+    const color = palette[stripe] ?? 0xffffff;
+    colors[i * 3] = ((color >> 16) & 255) / 255;
+    colors[i * 3 + 1] = ((color >> 8) & 255) / 255;
+    colors[i * 3 + 2] = (color & 255) / 255;
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  ownedMats.push(material);
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.userData.ownMat = true;
+  return mesh;
+}
+
+export function buildArmory(): THREE.Group {
+  const group = new THREE.Group();
+  group.userData.kind = 'armory';
+  const body = new THREE.Mesh(GEO.cyl, lambert(0x2f6fd6));
+  body.scale.set(1.15, 1.7, 1.15);
+  body.position.y = 0.9;
+  const dome = new THREE.Mesh(GEO.sphere, lambert(0xffe14a));
+  dome.scale.set(0.72, 0.5, 0.72);
+  dome.position.y = 1.9;
+  const coin = new THREE.Mesh(GEO.cyl, goldMat);
+  coin.scale.set(0.38, 0.08, 0.38);
+  coin.position.set(0, 1.35, 0.7);
+  group.add(body, dome, coin);
+  return group;
+}
+
+export function buildAircraft(kind: 'helicopter' | 'plane', level: number, mutation: Mutation): THREE.Group {
+  const group = new THREE.Group();
+  const paint = mutation === 'gold' ? goldMat : mutation === 'galaxy' ? galaxyMat : lambert(kind === 'plane' ? 0x2a4fbf : 0xf27a2a);
+  const trim = mutation === 'gold' ? goldDark : lambert(kind === 'plane' ? 0xf4f7ff : 0x1d2430);
+  const glass = lambert(0xb9e7ff);
+  if (kind === 'plane') {
+    const body = new THREE.Mesh(GEO.cyl, paint);
+    body.scale.set(0.42, 1.7, 0.42);
+    body.rotation.x = Math.PI / 2;
+    body.position.set(0, 1.3, 0);
+    const nose = new THREE.Mesh(GEO.cone, paint);
+    nose.scale.set(0.42, 0.7, 0.42);
+    nose.rotation.x = -Math.PI / 2;
+    nose.position.set(0, 1.3, 1.15);
+    const wing = new THREE.Mesh(GEO.box, trim);
+    wing.scale.set(2.4 + level * 0.15, 0.08, 0.45);
+    wing.position.set(0, 1.35, 0.1);
+    const tail = new THREE.Mesh(GEO.box, trim);
+    tail.scale.set(0.08, 0.45, 0.35);
+    tail.position.set(0, 1.6, -0.85);
+    const prop = new THREE.Group();
+    prop.name = 'rotor';
+    const bladeA = new THREE.Mesh(GEO.box, lambert(0x222831));
+    bladeA.scale.set(1.3, 0.06, 0.12);
+    const bladeB = bladeA.clone();
+    bladeB.rotation.z = Math.PI / 2;
+    prop.add(bladeA, bladeB);
+    prop.position.set(0, 1.3, 1.45);
+    group.add(body, nose, wing, tail, prop);
+  } else {
+    const body = new THREE.Mesh(GEO.sphere, paint);
+    body.scale.set(1.15, 0.62, 0.78);
+    body.position.y = 1.25;
+    const cabin = new THREE.Mesh(GEO.sphere, glass);
+    cabin.scale.set(0.48, 0.4, 0.48);
+    cabin.position.set(0, 1.4, 0.42);
+    const tail = new THREE.Mesh(GEO.cyl, trim);
+    tail.scale.set(0.12, 1.15, 0.12);
+    tail.rotation.x = Math.PI / 2;
+    tail.position.set(0, 1.35, -0.85);
+    const skidL = new THREE.Mesh(GEO.cyl, trim);
+    skidL.scale.set(0.06, 1.1, 0.06);
+    skidL.rotation.x = Math.PI / 2;
+    skidL.position.set(-0.4, 0.55, 0);
+    const skidR = skidL.clone();
+    skidR.position.x = 0.4;
+    const rotor = new THREE.Group();
+    rotor.name = 'rotor';
+    const blade = new THREE.Mesh(GEO.box, lambert(0x242a33));
+    blade.scale.set(2.3 + level * 0.12, 0.05, 0.14);
+    const blade2 = blade.clone();
+    blade2.rotation.y = Math.PI / 2;
+    rotor.add(blade, blade2);
+    rotor.position.y = 1.75;
+    group.add(body, cabin, tail, skidL, skidR, rotor);
+  }
+  if (level >= 2) {
+    const pod = new THREE.Mesh(GEO.sphere, trim);
+    pod.scale.set(0.22, 0.22, 0.4);
+    pod.position.set(0.7, 1.05, 0.2);
+    const pod2 = pod.clone();
+    pod2.position.x = -0.7;
+    group.add(pod, pod2);
+  }
+  if (level >= 3) {
+    const ring = new THREE.Mesh(GEO.torus, mutation === 'galaxy' ? galaxyMat : goldMat);
+    ring.scale.set(0.7, 0.7, 0.7);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.35;
+    group.add(ring);
+  }
+  group.scale.setScalar(kind === 'plane' ? 1.15 : 1);
+  return group;
+}
+
+export function buildHeldWeapon(id: string): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'held';
+  const steel = lambert(0xd5dde8);
+  const dark = lambert(0x241c22);
+  const red = lambert(0xff2a2a);
+  if (id === 'bat') {
+    const grip = new THREE.Mesh(GEO.cyl, lambert(0x8a5a32));
+    grip.scale.set(0.08, 0.7, 0.08);
+    grip.position.set(0.35, 1.05, 0.25);
+    grip.rotation.x = 0.6;
+    const head = new THREE.Mesh(GEO.cyl, dark);
+    head.scale.set(0.16, 0.55, 0.16);
+    head.position.set(0.35, 1.35, 0.62);
+    head.rotation.x = 0.6;
+    group.add(grip, head);
+    for (let i = 0; i < 4; i += 1) {
+      const spike = new THREE.Mesh(GEO.cone, steel);
+      spike.scale.set(0.06, 0.16, 0.06);
+      spike.position.set(0.35 + (i - 1.5) * 0.05, 1.4, 0.55 + i * 0.04);
+      group.add(spike);
+    }
+    return group;
+  }
+  if (id === 'pistol') {
+    const body = new THREE.Mesh(GEO.box, dark);
+    body.scale.set(0.12, 0.16, 0.42);
+    body.position.set(0.4, 1.15, 0.35);
+    const grip = new THREE.Mesh(GEO.box, lambert(0x6b4a32));
+    grip.scale.set(0.1, 0.22, 0.1);
+    grip.position.set(0.4, 1.0, 0.22);
+    group.add(body, grip);
+    return group;
+  }
+  if (id === 'laser') {
+    const body = new THREE.Mesh(GEO.box, red);
+    body.scale.set(0.22, 0.2, 0.72);
+    body.position.set(0.42, 1.18, 0.4);
+    const grip = new THREE.Mesh(GEO.box, dark);
+    grip.scale.set(0.12, 0.28, 0.14);
+    grip.position.set(0.42, 0.98, 0.22);
+    const tip = new THREE.Mesh(GEO.box, lambert(0xfff1f1));
+    tip.scale.set(0.08, 0.08, 0.12);
+    tip.position.set(0.42, 1.18, 0.8);
+    group.add(body, grip, tip);
+    return group;
+  }
+  if (id === 'shotgun') {
+    const barrel = new THREE.Mesh(GEO.cyl, dark);
+    barrel.scale.set(0.08, 0.95, 0.08);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0.38, 1.2, 0.45);
+    const barrel2 = barrel.clone();
+    barrel2.position.x = 0.5;
+    const stock = new THREE.Mesh(GEO.box, lambert(0x8a5a32));
+    stock.scale.set(0.12, 0.12, 0.4);
+    stock.position.set(0.44, 1.12, 0.05);
+    group.add(barrel, barrel2, stock);
+    return group;
+  }
+  if (id === 'minigun') {
+    const body = new THREE.Mesh(GEO.cyl, dark);
+    body.scale.set(0.22, 0.7, 0.22);
+    body.rotation.x = Math.PI / 2;
+    body.position.set(0.42, 1.15, 0.45);
+    const grip = new THREE.Mesh(GEO.box, lambert(0x355f3b));
+    grip.scale.set(0.12, 0.2, 0.12);
+    grip.position.set(0.42, 0.98, 0.25);
+    group.add(body, grip);
+    return group;
+  }
+  if (id === 'blackhole') {
+    const rod = new THREE.Mesh(GEO.cyl, dark);
+    rod.scale.set(0.06, 0.7, 0.06);
+    rod.position.set(0.4, 1.1, 0.2);
+    const hole = new THREE.Mesh(GEO.sphere, lambert(0x120814));
+    hole.scale.set(0.28, 0.28, 0.28);
+    hole.position.set(0.4, 1.35, 0.45);
+    const rim = new THREE.Mesh(GEO.torus, lambert(0x7a4cff));
+    rim.scale.set(0.34, 0.34, 0.34);
+    rim.position.copy(hole.position);
+    group.add(rod, hole, rim);
+    return group;
+  }
+  const blade = new THREE.Mesh(GEO.box, steel);
+  blade.scale.set(0.12, 0.08, 1.35);
+  blade.position.set(0.48, 1.15, 0.55);
+  const grip = new THREE.Mesh(GEO.box, lambert(0x8a5a32));
+  grip.scale.set(0.1, 0.1, 0.28);
+  grip.position.set(0.48, 1.05, 0.05);
+  group.add(blade, grip);
+  return group;
 }
 
 export function buildTree(): THREE.Group {

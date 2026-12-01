@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TD } from '../src/core/Constants.ts';
-import { CATALOG, lookKey, STARTER_IDS, unitById } from '../src/td/catalog.ts';
+import { CATALOG, HELICOPTER_ID, lookKey, PLANE_ID, STARTER_IDS, unitById } from '../src/td/catalog.ts';
 import {
   activeBoss,
   aliveZombies,
@@ -9,9 +9,12 @@ import {
   placeTower,
   sendWave,
   stepMatch,
+  strikeHero,
   swingSword,
   TILE_PATH,
+  upgradeUnit,
 } from '../src/td/match.ts';
+import { kickBall, stepBall } from '../src/td/ball.ts';
 import { buildSnake, MAP_ORDER, mapById, plannedWaves, waveAt } from '../src/td/maps.ts';
 import {
   applyPayout,
@@ -20,8 +23,10 @@ import {
   pickRoll,
   runPayout,
   saveProfile,
+  tryBuyWeapon,
   tryRoll,
 } from '../src/td/profile.ts';
+import { weaponCost } from '../src/td/weapons.ts';
 
 function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
@@ -166,20 +171,26 @@ describe('maps', () => {
 });
 
 describe('match', () => {
-  it('rejects a fighter on the road, a duplicate, and a broke placement', () => {
+  it('sends a road fighter marching and still rejects a broke or duplicate placement', () => {
     const state = createMatch('easy', 1);
     const owned = freshProfile().owned[0]!;
     const road = state.waypoints[0]!;
     const tileX = Math.floor(road.x / state.tile);
     const tileZ = Math.floor(road.z / state.tile);
     expect(state.grid[tileZ * state.cols + tileX]).toBe(TILE_PATH);
-    expect(placeTower(state, owned, tileX, tileZ)).toBe('road');
+    expect(placeTower(state, owned, tileX, tileZ)).toBeNull();
+    expect(state.marchers).toHaveLength(1);
+    expect(state.marchers[0]?.hp).toBeGreaterThan(0);
+    expect(state.grid[tileZ * state.cols + tileX]).toBe(TILE_PATH);
+    expect(placeTower(state, owned, tileX, tileZ)).toBe('occupied');
     const spot = buildableTiles(state)[0]!;
+    expect(placeTower(state, owned, spot.x, spot.z)).toBe('already');
+    const other = { uid: 'other', defId: owned.defId, mutation: 'normal' as const };
     state.cash = 0;
-    expect(placeTower(state, owned, spot.x, spot.z)).toBe('cash');
+    expect(placeTower(state, other, spot.x, spot.z)).toBe('cash');
     state.cash = 9999;
-    expect(placeTower(state, owned, spot.x, spot.z)).toBeNull();
-    expect(placeTower(state, owned, spot.x + 1, spot.z)).toBe('already');
+    expect(placeTower(state, other, spot.x, spot.z)).toBeNull();
+    expect(placeTower(state, other, spot.x + 1, spot.z)).toBe('already');
   });
 
   it('lets a zombie reach the truck without ending the run', () => {
@@ -309,8 +320,110 @@ describe('save', () => {
     expect(loaded.bank).toBe(640);
     expect(loaded.bestEndless).toBe(9);
     expect(loaded.owned).toHaveLength(profile.owned.length);
-    storage.setItem('hackandslash.zombie-truck.v2', '{');
+    storage.setItem('hackandslash.zombie-truck.v3', '{');
     expect(loadProfile(storage).bank).toBe(TD.STARTING_BANK);
+  });
+});
+
+describe('beach armory', () => {
+  it('sells a spiked bat, then charges more for the next gun', () => {
+    const start = freshProfile();
+    const first = weaponCost('bat', start.weaponBuys, 0);
+    const bought = tryBuyWeapon(start, 'bat');
+    expect(bought.ok).toBe(true);
+    if (!bought.ok) return;
+    expect(bought.profile.equipped).toBe('bat');
+    expect(bought.profile.weapons).toContain('bat');
+    expect(weaponCost('pistol', bought.profile.weaponBuys, 0)).toBeGreaterThan(weaponCost('pistol', 0, 0));
+    expect(weaponCost('bat', bought.profile.weaponBuys, 1)).toBeGreaterThan(first);
+    expect(weaponCost('blackhole', bought.profile.weaponBuys, 0)).toBeGreaterThan(weaponCost('minigun', bought.profile.weaponBuys, 0));
+  });
+
+  it('lets the epic helicopter and legendary plane land on the road', () => {
+    expect(unitById(HELICOPTER_ID).rarity).toBe('epic');
+    expect(unitById(PLANE_ID).rarity).toBe('legendary');
+    const state = createMatch('easy', 1);
+    state.cash = 9999;
+    const road = state.waypoints[2]!;
+    const tileX = Math.floor(road.x / state.tile);
+    const tileZ = Math.floor(road.z / state.tile);
+    expect(placeTower(state, { uid: 'heli', defId: HELICOPTER_ID, mutation: 'gold' }, tileX, tileZ)).toBeNull();
+    expect(state.towers[0]?.flight).toBe(true);
+    expect(state.grid[tileZ * state.cols + tileX]).toBe(TILE_PATH);
+    const grass = buildableTiles(state)[0]!;
+    expect(placeTower(state, { uid: 'plane', defId: PLANE_ID, mutation: 'galaxy' }, grass.x, grass.z)).toBeNull();
+    expect(state.towers[1]?.flight).toBe(true);
+  });
+
+  it('marches a road fighter into a zombie and keeps the fighter after a knockdown', () => {
+    const state = createMatch('easy', 1);
+    state.cash = 9999;
+    const road = state.waypoints[4]!;
+    const tileX = Math.floor(road.x / state.tile);
+    const tileZ = Math.floor(road.z / state.tile);
+    expect(placeTower(state, freshProfile().owned[0], tileX, tileZ)).toBeNull();
+    sendWave(state);
+    let guard = 0;
+    while (aliveZombies(state) === 0 && guard < 400) {
+      stepMatch(state, 1 / 60);
+      guard += 1;
+    }
+    const zombie = state.zombies.find((entry) => entry.alive);
+    const marcher = state.marchers[0];
+    expect(zombie && marcher).toBeTruthy();
+    if (!zombie || !marcher) return;
+    zombie.speed = 0;
+    zombie.hp = 400;
+    marcher.distance = zombie.distance + 0.4;
+    marcher.cooldown = 0;
+    const before = zombie.hp;
+    stepMatch(state, 1 / 60);
+    expect(zombie.hp).toBeLessThan(before);
+    expect(marcher.hp).toBeLessThan(marcher.maxHp);
+    marcher.hp = 1;
+    marcher.distance = zombie.distance + 0.4;
+    stepMatch(state, 0.1);
+    expect(state.marchers).toHaveLength(1);
+    expect(marcher.respawn).toBeGreaterThan(0);
+  });
+
+  it('upgrades a fighter to hit harder and stops at level 3', () => {
+    const state = createMatch('easy', 1);
+    state.cash = 9999;
+    const spot = buildableTiles(state)[1]!;
+    expect(placeTower(state, freshProfile().owned[0], spot.x, spot.z)).toBeNull();
+    const before = state.towers[0]!.damage;
+    expect(upgradeUnit(state, state.towers[0]!.uid)).toBeNull();
+    expect(state.towers[0]?.level).toBe(2);
+    expect(state.towers[0]?.damage).toBeGreaterThan(before);
+    expect(upgradeUnit(state, state.towers[0]!.uid)).toBeNull();
+    expect(upgradeUnit(state, state.towers[0]!.uid)).toBe('max');
+  });
+
+  it('kicks the beach ball when you walk into it', () => {
+    const ball = { x: 1, z: 1, vx: 0, vz: 0 };
+    expect(kickBall(ball, 1.4, 1)).toBe(true);
+    expect(Math.hypot(ball.vx, ball.vz)).toBeGreaterThan(1);
+    const before = ball.x;
+    stepBall(ball, 0.1, -10, 10, -10, 10);
+    expect(ball.x).not.toBe(before);
+  });
+
+  it('erases nearby zombies with the admin black hole gun', () => {
+    const state = createMatch('easy', 1);
+    sendWave(state);
+    let guard = 0;
+    while (aliveZombies(state) === 0 && guard < 400) {
+      stepMatch(state, 1 / 60);
+      guard += 1;
+    }
+    const zombie = state.zombies.find((entry) => entry.alive);
+    expect(zombie).toBeTruthy();
+    if (!zombie) return;
+    state.heroX = zombie.x;
+    state.heroZ = zombie.z;
+    expect(strikeHero(state, 'blackhole', 1)).toBeGreaterThan(0);
+    expect(zombie.alive).toBe(false);
   });
 });
 

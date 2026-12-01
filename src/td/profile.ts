@@ -1,6 +1,7 @@
 import { TD } from '../core/Constants.ts';
-import { CATALOG, STARTER_IDS, type Mutation, type UnitDef } from './catalog.ts';
+import { HELICOPTER_ID, PLANE_ID, STARTER_IDS, unitById, type Mutation, type UnitDef } from './catalog.ts';
 import { type MapId, mapById } from './maps.ts';
+import { isWeaponId, weaponById, weaponCost, type WeaponId } from './weapons.ts';
 
 export interface OwnedUnit {
   uid: string;
@@ -21,6 +22,10 @@ export interface Profile {
   wins: number;
   bestEndless: number;
   nextUid: number;
+  weapons: WeaponId[];
+  equipped: WeaponId;
+  weaponBuys: number;
+  weaponLevels: Partial<Record<WeaponId, number>>;
 }
 
 export interface RollPick {
@@ -33,7 +38,7 @@ export type RollOutcome =
   | { ok: true; profile: Profile; unit: OwnedUnit; def: UnitDef }
   | { ok: false; profile: Profile; reason: 'broke' };
 
-const SAVE_KEY = 'hackandslash.zombie-truck.v2';
+const SAVE_KEY = 'hackandslash.zombie-truck.v3';
 
 export function freshProfile(): Profile {
   return {
@@ -48,6 +53,10 @@ export function freshProfile(): Profile {
     wins: 0,
     bestEndless: 0,
     nextUid: 1,
+    weapons: ['sword'],
+    equipped: 'sword',
+    weaponBuys: 0,
+    weaponLevels: { sword: 1 },
   };
 }
 
@@ -75,7 +84,17 @@ export function pickRoll(rng: () => number, pity: Pity): RollPick {
 export function tryRoll(profile: Profile, rng: () => number): RollOutcome {
   if (profile.bank < TD.ROLL_COST) return { ok: false, profile, reason: 'broke' };
   const picked = pickRoll(rng, profile.pity);
-  const unit: OwnedUnit = { uid: `roll-${profile.nextUid}`, defId: picked.defId, mutation: picked.mutation };
+  let defId = picked.defId;
+  let mutation = picked.mutation;
+  const rare = rng();
+  if (rare < TD.PLANE_CHANCE) {
+    defId = PLANE_ID;
+    mutation = 'galaxy';
+  } else if (rare < TD.PLANE_CHANCE + TD.HELI_CHANCE) {
+    defId = HELICOPTER_ID;
+    if (mutation === 'normal') mutation = 'gold';
+  }
+  const unit: OwnedUnit = { uid: `roll-${profile.nextUid}`, defId, mutation };
   const next: Profile = {
     ...profile,
     bank: profile.bank - TD.ROLL_COST,
@@ -84,7 +103,47 @@ export function tryRoll(profile: Profile, rng: () => number): RollOutcome {
     nextUid: profile.nextUid + 1,
     owned: [...profile.owned, unit],
   };
-  return { ok: true, profile: next, unit, def: CATALOG[picked.defId] ?? CATALOG[0] };
+  return { ok: true, profile: next, unit, def: unitById(defId) };
+}
+
+export type BuyOutcome =
+  | { ok: true; profile: Profile; weapon: WeaponId; level: number }
+  | { ok: false; profile: Profile; reason: 'broke' | 'max' | 'free' };
+
+export function tryBuyWeapon(profile: Profile, id: WeaponId): BuyOutcome {
+  if (weaponById(id).baseCost <= 0) return { ok: false, profile, reason: 'free' };
+  const ownedLevel = profile.weaponLevels[id] ?? 0;
+  if (ownedLevel >= 3) return { ok: false, profile, reason: 'max' };
+  const cost = weaponCost(id, profile.weaponBuys, ownedLevel);
+  if (profile.bank < cost) return { ok: false, profile, reason: 'broke' };
+  const level = ownedLevel + 1;
+  const weapons = profile.weapons.includes(id) ? profile.weapons : [...profile.weapons, id];
+  return {
+    ok: true,
+    weapon: id,
+    level,
+    profile: {
+      ...profile,
+      bank: profile.bank - cost,
+      weapons,
+      equipped: id,
+      weaponBuys: profile.weaponBuys + 1,
+      weaponLevels: { ...profile.weaponLevels, [id]: level },
+    },
+  };
+}
+
+export function rollCashAmount(rng: () => number): number {
+  const roll = rng();
+  if (roll < 0.03) return 800;
+  if (roll < 0.18) return 220;
+  return 30 + Math.floor(rng() * 90);
+}
+
+export function tryCashRoll(profile: Profile, rng: () => number): { ok: true; profile: Profile; payout: number } | { ok: false; profile: Profile; reason: 'broke' } {
+  if (profile.bank < TD.CASH_ROLL) return { ok: false, profile, reason: 'broke' };
+  const payout = rollCashAmount(rng);
+  return { ok: true, payout, profile: { ...profile, bank: profile.bank - TD.CASH_ROLL + payout } };
 }
 
 /** Endless pays for waves you finished. A cleared story map pays its reward. Bailing a story map pays nothing. */
@@ -131,7 +190,8 @@ export function sanitizeProfile(raw: unknown): Profile {
       if (!entry || typeof entry !== 'object') continue;
       const row = entry as Partial<OwnedUnit>;
       if (typeof row.uid !== 'string' || typeof row.defId !== 'number') continue;
-      if (!Number.isInteger(row.defId) || row.defId < 0 || row.defId >= TD.UNIT_COUNT) continue;
+      if (!Number.isInteger(row.defId) || row.defId < 0) continue;
+      if (row.defId >= TD.UNIT_COUNT && row.defId !== HELICOPTER_ID && row.defId !== PLANE_ID) continue;
       if (!isMutation(row.mutation)) continue;
       owned.push({ uid: row.uid, defId: row.defId, mutation: row.mutation });
     }
@@ -153,7 +213,35 @@ export function sanitizeProfile(raw: unknown): Profile {
     wins: typeof data.wins === 'number' && Number.isFinite(data.wins) ? Math.max(0, Math.floor(data.wins)) : 0,
     bestEndless: typeof data.bestEndless === 'number' && Number.isFinite(data.bestEndless) ? Math.max(0, Math.floor(data.bestEndless)) : 0,
     nextUid,
+    weapons: weaponsOwned(data.weapons),
+    equipped: equippedOf(data.equipped, weaponsOwned(data.weapons)),
+    weaponBuys: typeof data.weaponBuys === 'number' && Number.isFinite(data.weaponBuys) ? Math.max(0, Math.floor(data.weaponBuys)) : 0,
+    weaponLevels: levelsOf(data.weaponLevels),
   };
+}
+
+function weaponsOwned(value: unknown): WeaponId[] {
+  const owned: WeaponId[] = ['sword'];
+  if (!Array.isArray(value)) return owned;
+  for (const entry of value) {
+    if (typeof entry === 'string' && isWeaponId(entry) && !owned.includes(entry)) owned.push(entry);
+  }
+  return owned;
+}
+
+function equippedOf(value: unknown, owned: readonly WeaponId[]): WeaponId {
+  if (typeof value === 'string' && isWeaponId(value) && owned.includes(value)) return value;
+  return 'sword';
+}
+
+function levelsOf(value: unknown): Partial<Record<WeaponId, number>> {
+  const levels: Partial<Record<WeaponId, number>> = { sword: 1 };
+  if (!value || typeof value !== 'object') return levels;
+  for (const [key, level] of Object.entries(value)) {
+    if (!isWeaponId(key) || typeof level !== 'number' || !Number.isFinite(level)) continue;
+    levels[key] = Math.min(3, Math.max(1, Math.floor(level)));
+  }
+  return levels;
 }
 
 export function loadProfile(storage: StorageLike | null = browserStorage()): Profile {
